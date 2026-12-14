@@ -1,0 +1,6 @@
+macos/.build/
+macos/build/
+.swiftpm/
+.DS_Store
+*.xcodeproj
+*.xcuserstate
