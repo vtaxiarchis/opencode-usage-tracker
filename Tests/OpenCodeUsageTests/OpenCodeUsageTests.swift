@@ -1,0 +1,175 @@
+import XCTest
+@testable import OpenCodeUsageCore
+
+final class OpenCodeUsageTests: XCTestCase {
+    func testParsesUsageCSV() throws {
+        let csv = [
+            "day,user_type,user_id,user_name,provider,model,requests,input_tokens,output_tokens,cache_read_tokens,cache_write_5m_tokens,cache_write_1h_tokens,cost_micro_cents,cost_usd",
+            "2026-01-02,member,usr_1,\"Ada, Lovelace\",opencode,opencode-go/deepseek-v4-pro,3,100,50,20,10,5,0,0.125",
+            "",
+            "2026-01-03,member,usr_1,Ada,opencode,\"model \"\"quoted\"\"\",1,10,5,0,0,0,0,0.5"
+        ].joined(separator: "\r\n") + "\r\n"
+
+        let rows = OpenCodeClient.parseUsageCSV(csv)
+        XCTAssertEqual(rows.count, 2)
+
+        let first = try XCTUnwrap(rows.first)
+        XCTAssertEqual(first.day, "2026-01-02")
+        XCTAssertEqual(first.userName, "Ada, Lovelace")
+        XCTAssertEqual(first.provider, "opencode")
+        XCTAssertEqual(first.model, "opencode-go/deepseek-v4-pro")
+        XCTAssertEqual(first.requests, 3)
+        XCTAssertEqual(first.input, 100)
+        XCTAssertEqual(first.output, 50)
+        XCTAssertEqual(first.cacheRead, 20)
+        XCTAssertEqual(first.cacheWrite, 15, "5-minute and 1-hour cache writes are summed")
+        XCTAssertEqual(first.cost, 0.125, accuracy: 0.000001)
+
+        XCTAssertEqual(rows[1].model, "model \"quoted\"")
+    }
+
+    func testCSVWithoutRowsIsEmpty() {
+        XCTAssertTrue(OpenCodeClient.parseUsageCSV("").isEmpty)
+        XCTAssertTrue(OpenCodeClient.parseUsageCSV("day,model,cost_usd\r\n").isEmpty)
+    }
+
+    func testSnapshotTotalsByPeriod() {
+        let today = Snapshot.utcDay(offset: 0)
+        let threeDaysAgo = Snapshot.utcDay(offset: -3)
+        let tenDaysAgo = Snapshot.utcDay(offset: -10)
+        let fortyDaysAgo = Snapshot.utcDay(offset: -40)
+
+        let rows = [
+            row(day: today, model: "a", requests: 1, cost: 0.10),
+            row(day: threeDaysAgo, model: "a", requests: 2, cost: 0.20),
+            row(day: tenDaysAgo, model: "b", requests: 4, cost: 0.30),
+            row(day: fortyDaysAgo, model: "c", requests: 8, cost: 0.40)
+        ]
+        let snapshot = Snapshot(
+            workspace: Workspace(id: "org_test", name: "Test", usageURL: nil),
+            account: nil,
+            limits: nil,
+            rows: rows,
+            usageError: nil,
+            fetchedAt: Date()
+        )
+
+        XCTAssertEqual(snapshot.today.cost, 0.10, accuracy: 0.0001)
+        XCTAssertEqual(snapshot.today.requests, 1)
+        XCTAssertEqual(snapshot.last7.cost, 0.30, accuracy: 0.0001)
+        XCTAssertEqual(snapshot.last7.requests, 3)
+        XCTAssertEqual(snapshot.last30.cost, 0.60, accuracy: 0.0001)
+        XCTAssertEqual(snapshot.last30.requests, 7)
+    }
+
+    func testTopModelsSortByCost() {
+        let rows = [
+            row(day: "2026-01-01", model: "cheap", requests: 10, cost: 0.10),
+            row(day: "2026-01-01", model: "expensive", requests: 1, cost: 5.00),
+            row(day: "2026-01-02", model: "cheap", requests: 10, cost: 0.10)
+        ]
+        let snapshot = Snapshot(
+            workspace: Workspace(id: "org_test", name: nil, usageURL: nil),
+            account: nil,
+            limits: nil,
+            rows: rows,
+            usageError: nil,
+            fetchedAt: Date()
+        )
+
+        let models = snapshot.topModels
+        XCTAssertEqual(models.map(\.model), ["expensive", "cheap"])
+        XCTAssertEqual(models[1].totals.requests, 20)
+        XCTAssertEqual(models[1].totals.cost, 0.20, accuracy: 0.0001)
+    }
+
+    func testTotalsTokensIncludeCache() {
+        let rows = [
+            row(day: "2026-01-01", model: "a", requests: 1, cost: 0, input: 100, output: 50, cacheRead: 10, cacheWrite: 5)
+        ]
+        let totals = Totals.sum(rows)
+        XCTAssertEqual(totals.tokens, 165)
+    }
+
+    func testFormatUSD() {
+        XCTAssertEqual(Format.usd(0), "$0.00")
+        XCTAssertEqual(Format.usd(0.005), "$0.0050")
+        XCTAssertEqual(Format.usd(0.5), "$0.500")
+        XCTAssertEqual(Format.usd(2.5), "$2.50")
+        XCTAssertEqual(Format.usd(123.456), "$123.46")
+    }
+
+    func testFormatTokens() {
+        XCTAssertEqual(Format.tokens(0), "0")
+        XCTAssertEqual(Format.tokens(999), "999")
+        XCTAssertEqual(Format.tokens(1_000), "1k")
+        XCTAssertEqual(Format.tokens(1_500), "1.5k")
+        XCTAssertEqual(Format.tokens(1_000_000), "1M")
+        XCTAssertEqual(Format.tokens(2_300_000_000), "2.3B")
+    }
+
+    func testDecodesLimitsEnvelope() throws {
+        let json = """
+        {
+          "data": {
+            "workspace": { "id": "org_test", "name": "Test", "usageURL": "https://opencode.ai/console/org_test" },
+            "go": {
+              "rolling": { "percent": 0, "limited": false, "resetsAt": 1797215309353 },
+              "weekly": { "percent": 22, "limited": false, "resetsAt": 1797206400000 },
+              "monthly": { "percent": 52, "limited": true }
+            },
+            "budgets": [
+              { "id": "monthly", "limit": 50, "spent": 12.5, "resetsAt": 1799003085000 }
+            ]
+          }
+        }
+        """
+        let envelope = try JSONDecoder().decode(LimitsEnvelope.self, from: Data(json.utf8))
+        let limits = try XCTUnwrap(envelope.data)
+        XCTAssertEqual(limits.workspace.id, "org_test")
+        XCTAssertEqual(limits.workspace.name, "Test")
+        XCTAssertEqual(limits.go?.rolling.percent, 0)
+        XCTAssertEqual(limits.go?.weekly.percent, 22)
+        XCTAssertEqual(limits.go?.monthly.percent, 52)
+        XCTAssertEqual(limits.go?.monthly.limited, true)
+        XCTAssertEqual(limits.budgets.first?.id, "monthly")
+        XCTAssertEqual(limits.budgets.first?.spent, 12.5)
+    }
+
+    func testDecodesMeResponse() throws {
+        let json = """
+        {
+          "workspace": { "id": "org_test", "name": "Test" },
+          "credential": { "user": { "id": "usr_1", "email": "person@example.com" } },
+          "effective_role": "owner"
+        }
+        """
+        let me = try JSONDecoder().decode(MeResponse.self, from: Data(json.utf8))
+        XCTAssertEqual(me.workspace?.id, "org_test")
+        XCTAssertEqual(me.credential?.user?.email, "person@example.com")
+        XCTAssertEqual(me.effectiveRole, "owner")
+    }
+
+    private func row(
+        day: String,
+        model: String,
+        requests: Int,
+        cost: Double,
+        input: Int = 0,
+        output: Int = 0,
+        cacheRead: Int = 0,
+        cacheWrite: Int = 0
+    ) -> UsageRow {
+        UsageRow(
+            day: day,
+            provider: "opencode",
+            model: model,
+            requests: requests,
+            input: input,
+            output: output,
+            cacheRead: cacheRead,
+            cacheWrite: cacheWrite,
+            cost: cost
+        )
+    }
+}

@@ -1,6 +1,7 @@
 import AppKit
 import Charts
 import SwiftUI
+import OpenCodeUsageCore
 
 struct MenuBarLabel: View {
     @ObservedObject var store: UsageStore
@@ -127,7 +128,11 @@ struct UsageMenuView: View {
         .background(palette.background)
         .tint(palette.accent)
         .preferredColorScheme(colorScheme)
-        .task { await store.refresh() }
+        .task {
+            if !store.isPreview {
+                await store.refresh()
+            }
+        }
     }
 
     private var colorScheme: ColorScheme? {

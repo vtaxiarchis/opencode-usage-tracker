@@ -1,6 +1,9 @@
-macos/.build/
-macos/build/
+# Build artifacts
+.build/
+build/
+DerivedData/
 .swiftpm/
+
+# macOS
 .DS_Store
 *.xcodeproj
-*.xcuserstate

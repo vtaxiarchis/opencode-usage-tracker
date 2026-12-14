@@ -1,36 +1,145 @@
-# OpenCode Usage Tracker
+# <img src="docs/logo.png" width="32" height="32" align="absmiddle" alt=""> OpenCode Usage Tracker
 
-Track the usage in your [OpenCode Console](https://opencode.ai/console/) — spend, requests, tokens, per-model and per-day breakdowns — and see the organization your OpenCode account belongs to.
+> Native macOS menu bar app and OpenCode plugin that track your
+> [OpenCode Console](https://opencode.ai/console/) usage — spend, requests,
+> tokens, per-model and per-day breakdowns — and show the organization your
+> OpenCode account belongs to.
 
-Two pieces, both reading the account you already signed in to with `opencode auth login` → **OpenCode**. No API key to create or paste.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-macOS%2013%2B-blue)
+[![CI](https://github.com/vtaxiarchis/opencode-usage-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/vtaxiarchis/opencode-usage-tracker/actions/workflows/ci.yml)
+
+Two pieces, both reading the account you already signed in to with
+`opencode auth login` → **OpenCode**. No API key to create or paste.
 
 | Piece | What it gives you |
 | --- | --- |
-| **macOS menu bar app** (`macos/`) | Live Go allowances, today / 7-day / 30-day spend, top models, budgets. |
-| **OpenCode plugin** (`index.ts`) | A `console_usage` tool and a `/usage` command inside OpenCode. |
+| **OpenCode plugin** (`adapters/opencode/opencode-usage-tracker/`) | A `console_usage` tool and a `/usage` command inside OpenCode. |
+| **macOS menu bar app** (`Sources/`) | Live Go allowances, today / 7-day / 30-day spend, top models, budgets. |
 
-The macOS app is optional. Both parts use the same data source and cache.
+The macOS app is optional.
+
+<p align="center">
+  <img src="docs/panel-light.png" alt="OpenCode Usage panel in light mode" width="310">
+  &nbsp;&nbsp;
+  <img src="docs/panel-dark.png" alt="OpenCode Usage panel in dark mode" width="310">
+  <br>
+  <sub><b>The panel</b> — light and dark, matching opencode.ai's palette</sub>
+</p>
 
 ---
 
-## macOS menu bar app
+## Contents
 
-A small native SwiftUI app. It lives in the menu bar, refreshes in the background, and opens the Console when you need more detail.
+- [What it does](#what-it-does)
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [The menu bar](#the-menu-bar)
+- [The panel](#the-panel)
+- [OpenCode plugin](#opencode-plugin)
+- [How it works](#how-it-works)
+- [Privacy & security](#privacy--security)
+- [Troubleshooting](#troubleshooting)
+- [Building from source](#building-from-source)
+- [Repository layout](#repository-layout)
+- [Disclaimer](#disclaimer)
+- [License](#license)
 
-### Build and install
+---
 
-Requires the Swift toolchain (Xcode or Command Line Tools). Tested with Swift 6.4 on macOS 26/27.
+## What it does
+
+- **Menu bar readout** — your choice of **Daily / Weekly / Monthly** spend,
+  shown in **dollars** or as **percent of the Go allowance**. In `%` mode the
+  OpenCode mark next to the number fills up like a gauge.
+- **Monthly Go allowance hero** — the headline percentage with a progress bar
+  and reset time.
+- **Go meters** — the smaller rolling 5-hour and weekly meters underneath.
+- **Budgets**, when the workspace has them.
+- **Today / 7 days / 30 days** — spend, requests, and tokens.
+- **Daily spend chart** — the last 14 days stacked by model, with a legend.
+- **Top models by cost** over the last 30 days.
+- **Same account** — both pieces reuse the `opencode auth login` credential and
+  show the organization it belongs to. No separate API key.
+- **Server plugin** — ask the model for usage or run `/usage` from any session.
+
+---
+
+## Requirements
+
+- macOS **13+** (tested on macOS 27, Apple silicon)
+- **Swift 5.9+** toolchain. The Xcode *Command Line Tools* are enough to build
+  the app — no full Xcode needed:
+
+  ```bash
+  xcode-select --install   # if `swift --version` fails
+  ```
+
+- An OpenCode account signed in to the Console:
+
+  ```bash
+  opencode auth login      # choose OpenCode
+  ```
+
+---
+
+## Quick start
+
+**Build from source** (builds the universal app, installs it to
+`~/Applications`, and installs the plugin):
 
 ```bash
-./macos/install.sh          # builds and copies to ~/Applications/OpenCodeUsage.app
-open ~/Applications/OpenCodeUsage.app
+git clone https://github.com/vtaxiarchis/opencode-usage-tracker.git
+cd opencode-usage-tracker
+./scripts/install.sh
 ```
 
-`./macos/build.sh` builds only, producing `macos/build/OpenCodeUsage.app`.
+`./scripts/install.sh` does all of that in one go:
 
-To start it at login: open **System Settings → General → Login Items** and add `OpenCodeUsage.app`.
+1. Builds `OpenCodeUsage.app` (arm64 + x86_64) and ad-hoc signs it.
+2. Copies it to `~/Applications/OpenCodeUsage.app`.
+3. Installs the OpenCode plugin into `~/.config/opencode/plugins/opencode-usage-tracker/`.
+4. Launches the app — look for the OpenCode mark in your menu bar.
 
-### What it shows
+Restart any already-open OpenCode sessions (or run `/reload`) so they pick up
+the plugin.
+
+> The app is ad-hoc signed, so Gatekeeper prompts the first time you open it —
+> right-click → **Open**. No prebuilt binaries are distributed.
+
+To start the app at login: open **System Settings → General → Login Items** and
+add `OpenCodeUsage.app`.
+
+---
+
+## The menu bar
+
+The menu bar item shows the OpenCode mark followed by the selected metric.
+
+Use the controls at the bottom of the panel to set the readout in two steps:
+
+- **Period** — `Daily`, `Weekly`, or `Monthly` spending.
+- **Unit** — `$` for dollars, or `%` for how much of the Go allowance is used.
+
+So `Monthly · $` shows the 30-day spend (for example `$12.34`), while
+`Monthly · %` shows the monthly Go allowance (for example `48%`). Daily
+percentages use Go's rolling 5-hour window, since that is the shortest
+allowance window Go reports; weekly and monthly percentages use their own
+windows. Percentages show `—` when OpenCode is not running, because the Go
+meters are read from the local service.
+
+In `%` mode the menu bar icon is the OpenCode mark with its inner square filled
+from the bottom up to the same percentage. In `$` mode the mark is shown as an
+outline, so the number is not paired with a gauge.
+
+The same footer row has the refresh interval (1, 5, 15, or 30 minutes) and the
+appearance (System, Light, or Dark). The controls draw their own labels in the
+panel palette, so they stay readable even when the panel mode differs from the
+menu bar mode.
+
+---
+
+## The panel
 
 Click the menu bar item to see:
 
@@ -42,29 +151,25 @@ Click the menu bar item to see:
 - **Daily spend chart** — the last 14 days stacked by model, with a legend.
 - **Top models by cost** over the last 30 days.
 
-Use the controls at the bottom to set the menu bar readout in two steps:
+The panel follows opencode.ai's palette in both modes. Light uses `#fbfbfb`
+background, `#ffffff` cards, `#161616` text, `#5c5c5c` secondary text, and
+`#3b5cf6` links. Dark uses `#0c0c0c` background, `#161616` cards, `#fafafa`
+text, `#8f8f8f` secondary text, `#6b8fff` links, and the Go allowance color
+`#a7bfd6`. Warning and danger states use the Console's yellow and red tokens in
+both modes. The chart series come from the site's blue, purple, cyan, green,
+and yellow scales.
 
-- **Period** — Daily, Weekly, or Monthly spending.
-- **Unit** — `$` for dollars, or `%` for how much of the Go allowance is used.
+The panel header, menu bar item, and app icon all use the OpenCode mark. The
+icon is generated from the favicon geometry by `scripts/make-icon.swift` into
+`Resources/AppIcon.icns`; `scripts/build.sh` regenerates it when the script
+changes.
 
-So `Monthly · $` shows the 30-day spend (for example `$12.34`), while `Monthly · %` shows the monthly Go allowance (for example `48%`). Daily percentages use Go's rolling 5-hour window, since that is the shortest allowance window Go reports; weekly and monthly percentages use their own windows. Percentages show `—` when OpenCode is not running, because the Go meters are read from the local service.
-
-In `%` mode the menu bar item's icon is the OpenCode mark, with its inner square filled from the bottom up to the same percentage. In `$` mode the mark is shown as an outline, so the number is not paired with a gauge.
-
-The same row also has the refresh interval (1, 5, 15, or 30 minutes) and the appearance (System, Light, or Dark). The controls draw their own labels in the panel palette, so they stay readable even when the panel mode differs from the menu bar mode.
-
-The panel follows opencode.ai's palette in both modes. Light uses `#fbfbfb` background, `#ffffff` cards, `#161616` text, `#5c5c5c` secondary text, and `#3b5cf6` links. Dark uses `#0c0c0c` background, `#161616` cards, `#fafafa` text, `#8f8f8f` secondary text, `#6b8fff` links, and the Go allowance color `#a7bfd6`. Warning and danger states use the Console's yellow and red tokens in both modes. The chart series come from the site's blue, purple, cyan, green, and yellow scales.
-
-The panel header, menu bar item, and app icon all use the OpenCode mark. The icon is generated from the favicon geometry by `macos/scripts/make-icon.swift` into `macos/Resources/AppIcon.icns`; `build.sh` regenerates it when the script changes.
-
-### Command line
+The screenshots above are rendered by the app itself from fictional demo data:
 
 ```bash
-~/Applications/OpenCodeUsage.app/Contents/MacOS/OpenCodeUsage --selftest   # print a data summary and exit
-~/Applications/OpenCodeUsage.app/Contents/MacOS/OpenCodeUsage --help
+./scripts/build.sh >/dev/null
+.build/release/OpenCodeUsage --snapshot docs/panel --demo
 ```
-
-`--selftest` is handy for checking sign-in and network access without opening the UI.
 
 ---
 
@@ -72,12 +177,15 @@ The panel header, menu bar item, and app icon all use the OpenCode mark. The ico
 
 ### Install
 
-The plugin is a local plugin, discovered from `~/.config/opencode/plugins/`. Link this repository in place:
+`./scripts/install.sh` installs the app and the plugin together. To install or
+update only the plugin:
 
 ```bash
-mkdir -p ~/.config/opencode/plugins
-ln -sfn "$PWD" ~/.config/opencode/plugins/opencode-usage-tracker
+./scripts/install-plugin.sh
 ```
+
+It copies `adapters/opencode/opencode-usage-tracker/index.ts` to
+`~/.config/opencode/plugins/opencode-usage-tracker/index.ts`.
 
 Then reload OpenCode (`/reload`) or restart it.
 
@@ -98,7 +206,10 @@ Then reload OpenCode (`/reload`) or restart it.
   /usage 30d
   ```
 
-The report contains the organization, signed-in member and role, totals, per-day and per-model breakdowns, and per-member totals when the workspace has more than one member. Responses are cached for five minutes; pass `refresh: true` to bypass the cache.
+The report contains the organization, signed-in member and role, totals,
+per-day and per-model breakdowns, and per-member totals when the workspace has
+more than one member. Responses are cached for five minutes; pass
+`refresh: true` to bypass the cache.
 
 ---
 
@@ -108,8 +219,12 @@ The report contains the organization, signed-in member and role, totals, per-day
 
 Both pieces read the OpenCode sign-in credential:
 
-- The plugin asks the OpenCode integration layer for the active `opencode` connection and resolves the credential, so token refresh is handled by OpenCode.
-- The app reads the same credential from `~/.local/share/opencode/opencode.db` (read-only) and uses the OAuth access token as a Console session bearer token.
+- The plugin asks the OpenCode integration layer for the active `opencode`
+  connection and resolves the credential, so token refresh is handled by
+  OpenCode.
+- The app reads the same credential from `~/.local/share/opencode/opencode.db`
+  (read-only) and uses the OAuth access token as a Console session bearer token.
+  It also accepts `OPENCODE_API_KEY` if set.
 
 If neither finds a credential, sign in again:
 
@@ -128,7 +243,8 @@ Base URL: `https://opencode.ai/console/api/v2`
 
 The CSV columns are `day, user_type, user_id, user_name, provider, model, requests, input_tokens, output_tokens, cache_read_tokens, cache_write_5m_tokens, cache_write_1h_tokens, cost_micro_cents, cost_usd`.
 
-Usage export requires an owner or admin role, or an API key with Usage › Read. Errors are reported with a hint instead of failing silently.
+Usage export requires an owner or admin role, or an API key with Usage › Read.
+Errors are reported with a hint instead of failing silently.
 
 ### Go allowances and budgets
 
@@ -138,15 +254,26 @@ The menu bar meters come from the local OpenCode service:
 GET http://127.0.0.1:<port>/api/experimental/usage/limits
 ```
 
-The app finds the service URL and password in `~/.local/state/opencode/service.json` (falling back to `~/.config/opencode/service.json`) and authenticates with HTTP Basic auth. If OpenCode is not running, the meters are hidden and the rest of the app still works.
+The app finds the service URL and password in
+`~/.local/state/opencode/service.json` (falling back to
+`~/.config/opencode/service.json`) and authenticates with HTTP Basic auth. If
+OpenCode is not running, the meters are hidden and the rest of the app still
+works.
 
-### Credentials and privacy
+---
 
-- Nothing is stored by this project. Both pieces reuse the credential OpenCode already saved and never write it anywhere.
-- The token is sent only to `https://opencode.ai/console/api/v2` as a bearer token; the local service password is sent only to `http://127.0.0.1:<port>`.
-- The macOS app queries the credential database read-only via `sqlite3 -readonly`, or uses `OPENCODE_API_KEY` if set.
-- No telemetry, analytics, or third-party requests. The only network calls are to opencode.ai and, for the app, the local OpenCode service.
-- The app is ad-hoc signed and built locally from source; no prebuilt binaries are distributed.
+## Privacy & security
+
+- Nothing is stored by this project. Both pieces reuse the credential OpenCode
+  already saved and never write it anywhere.
+- The token is sent only to `https://opencode.ai/console/api/v2` as a bearer
+  token; the local service password is sent only to `http://127.0.0.1:<port>`.
+- The macOS app queries the credential database read-only via
+  `sqlite3 -readonly`, or uses `OPENCODE_API_KEY` if set.
+- No telemetry, analytics, or third-party requests. The only network calls are
+  to opencode.ai and, for the app, the local OpenCode service.
+- The app is ad-hoc signed and built locally from source; no prebuilt binaries
+  are distributed.
 
 See [SECURITY.md](SECURITY.md) for the vulnerability reporting process.
 
@@ -165,31 +292,69 @@ See [SECURITY.md](SECURITY.md) for the vulnerability reporting process.
   ~/Applications/OpenCodeUsage.app/Contents/MacOS/OpenCodeUsage --snapshot /tmp/panel
   ```
 
-  That writes `/tmp/panel-light.png` and `/tmp/panel-dark.png` using the same views as the menu. The app never changes the global app appearance, so the status bar label always follows the real menu bar.
+  That writes `/tmp/panel-light.png` and `/tmp/panel-dark.png` using the same
+  views as the menu. The app never changes the global app appearance, so the
+  status bar label always follows the real menu bar.
+
+Run the health check:
+
+```bash
+./scripts/doctor.sh          # checks app, plugin, credential DB and service file
+./scripts/doctor.sh --test   # also runs --selftest against the Console API
+```
+
+---
+
+## Building from source
+
+Requires the Swift toolchain (Xcode or Command Line Tools).
+
+```bash
+./scripts/install.sh            # build, install to ~/Applications, install plugin, launch
+./scripts/build.sh              # build only; produces build/OpenCodeUsage.app
+./scripts/install-plugin.sh     # install/update only the OpenCode plugin
+./scripts/doctor.sh             # health check
+./scripts/uninstall.sh          # remove the app, plugin and saved preferences
+./scripts/release.sh            # build a universal zip, optionally sign/notarize
+```
+
+`scripts/release.sh` prints the exact `gh release create` command, and the
+[Release workflow](.github/workflows/release.yml) builds the same artifact when
+a `v*` tag is pushed. CI (`.github/workflows/ci.yml`) runs the unit tests and
+builds the universal app on every push and pull request. The tests use XCTest,
+so running `swift test` locally needs a full Xcode install.
+
+### Command line
+
+```bash
+~/Applications/OpenCodeUsage.app/Contents/MacOS/OpenCodeUsage --selftest   # print a data summary and exit
+~/Applications/OpenCodeUsage.app/Contents/MacOS/OpenCodeUsage --help
+```
+
+`--selftest` is handy for checking sign-in and network access without opening
+the UI.
 
 ---
 
 ## Repository layout
 
 ```
-index.ts                     OpenCode server plugin (tool + /usage command)
-macos/
-  Package.swift              SwiftPM manifest
-  Sources/OpenCodeUsage/
-    main.swift               Entry point, --selftest, --snapshot
-    App.swift                MenuBarExtra scene
-    Views.swift              Menu content and daily chart
-    UsageStore.swift         Refresh loop and menu bar formatting
-    OpenCodeClient.swift     Credential, Console API, CSV, local limits
-    Models.swift             Data models and formatting
-    Theme.swift              opencode.ai light/dark palette
-  Info.plist                 App bundle metadata (including the app icon)
-  Resources/AppIcon.icns     Generated app icon
-  scripts/make-icon.swift    Renders AppIcon.icns from the OpenCode mark
-  build.sh                   Build OpenCodeUsage.app
-  install.sh                 Build and install to ~/Applications
-LICENSE                      MIT license
-SECURITY.md                  Vulnerability reporting and credential handling
+adapters/opencode/            OpenCode plugin (tool + /usage command)
+Resources/                    Info.plist and generated AppIcon.icns
+Sources/OpenCodeUsage/        macOS menu bar app
+Sources/OpenCodeUsageCore/    Credentials, Console API, CSV parsing, models, formatting
+Tests/OpenCodeUsageTests/     Unit tests for the core module
+scripts/build.sh              Build universal OpenCodeUsage.app
+scripts/install.sh            Build, install the app and plugin, and launch
+scripts/install-plugin.sh     Install the OpenCode plugin
+scripts/doctor.sh             Health check
+scripts/uninstall.sh          Remove the app, plugin and preferences
+scripts/release.sh            Build a distributable zip (optional signing/notarization)
+scripts/make-icon.swift       Renders Resources/AppIcon.icns from the OpenCode mark
+docs/                         Logo and panel screenshots used in this README
+.github/workflows/            CI and release automation
+LICENSE                       MIT license
+SECURITY.md                   Vulnerability reporting and credential handling
 ```
 
 ## Disclaimer

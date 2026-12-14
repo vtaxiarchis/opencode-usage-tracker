@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import OpenCodeUsageCore
 
 /// Menu bar settings. The period picks the spend window, the unit picks
 /// whether it renders as dollars or as a percentage of the Go allowance.
@@ -38,11 +39,19 @@ final class UsageStore: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var isSpinning = false
     @Published private(set) var error: String?
+    /// Preview stores render fixed data (used for documentation screenshots)
+    /// and never hit the network or the local OpenCode service.
+    let isPreview: Bool
 
     private var loop: Task<Void, Never>?
 
+    init(preview: Snapshot? = nil) {
+        snapshot = preview
+        isPreview = preview != nil
+    }
+
     func start() {
-        guard loop == nil else { return }
+        guard loop == nil, !isPreview else { return }
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
@@ -54,7 +63,7 @@ final class UsageStore: ObservableObject {
     }
 
     func refresh() async {
-        guard !isLoading else { return }
+        guard !isLoading, !isPreview else { return }
         isLoading = true
         defer { isLoading = false }
 
