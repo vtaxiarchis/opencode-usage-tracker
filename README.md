@@ -62,6 +62,7 @@ The macOS app is optional.
 - **Top models by cost** over the last 30 days.
 - **Allowance alerts** — optional macOS notifications when any Go window
   crosses 80%, 90%, or 100%, and when a Console budget is reached.
+- **Launch at login** — a footer toggle (`Login: on/off`) backed by `SMAppService`.
 - **Same account** — both pieces reuse the `opencode auth login` credential and
   show the organization it belongs to. No separate API key.
 - **Server plugin** — ask the model for usage or run `/usage` from any session.
@@ -131,8 +132,8 @@ the plugin.
 > The app is ad-hoc signed, so Gatekeeper prompts the first time you open it —
 > right-click → **Open**. (Developer ID notarization is on the roadmap.)
 
-To start the app at login: open **System Settings → General → Login Items** and
-add `OpenCodeUsage.app`.
+To start the app at login, set **Login: on** in the panel footer (macOS may ask
+you to allow it under **System Settings → General → Login Items**).
 
 ---
 
@@ -156,10 +157,10 @@ In `%` mode the menu bar icon is the OpenCode mark with its inner square filled
 from the bottom up to the same percentage. In `$` mode the mark is shown as an
 outline, so the number is not paired with a gauge.
 
-The same footer row has the refresh interval (1, 5, 15, or 30 minutes) and the
-appearance (System, Light, or Dark). The controls draw their own labels in the
-panel palette, so they stay readable even when the panel mode differs from the
-menu bar mode.
+The footer also has the refresh interval (1, 5, 15, or 30 minutes), the
+appearance (System, Light, or Dark), **Alerts: on/off**, and **Login: on/off**
+for launch at login. The controls draw their own labels in the panel palette, so
+they stay readable even when the panel mode differs from the menu bar mode.
 
 ---
 
@@ -333,6 +334,7 @@ See [SECURITY.md](SECURITY.md) for the vulnerability reporting process.
 - **Go meters missing** — OpenCode is not running locally, or the service file is not readable.
 - **Menu bar shows the organization name instead of a number** — there was a usage fetch error; open the menu to read the message.
 - **No allowance alerts** — set **Alerts: on** in the panel footer and allow notifications when macOS asks. If the permission was denied earlier, enable notifications for **OpenCode Usage** in **System Settings → Notifications**. Alerts are only delivered while the app is running.
+- **Login: on shows a System Settings notice** — macOS has disabled the login item; open **System Settings → General → Login Items** and allow **OpenCode Usage**. The footer picks up the change the next time you open the panel.
 - **Text looks wrong in the panel** — check the palette without opening the menu:
 
   ```bash

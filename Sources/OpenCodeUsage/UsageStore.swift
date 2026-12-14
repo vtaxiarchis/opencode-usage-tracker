@@ -41,6 +41,8 @@ final class UsageStore: ObservableObject {
     @Published private(set) var error: String?
     @Published private(set) var alertsEnabled = false
     @Published private(set) var alertNotice: String?
+    @Published private(set) var launchAtLogin = false
+    @Published private(set) var loginNotice: String?
     /// Preview stores render fixed data (used for documentation screenshots)
     /// and never hit the network or the local OpenCode service.
     let isPreview: Bool
@@ -51,6 +53,16 @@ final class UsageStore: ObservableObject {
         snapshot = preview
         isPreview = preview != nil
         alertsEnabled = preview == nil && UserDefaults.standard.bool(forKey: AlertSetting.enabledKey)
+        if preview == nil {
+            switch LoginItem.state {
+            case .on:
+                launchAtLogin = true
+            case .requiresApproval:
+                loginNotice = "Allow OpenCode Usage in System Settings → General → Login Items."
+            case .off, .unavailable:
+                break
+            }
+        }
     }
 
     func start() {
@@ -105,6 +117,38 @@ final class UsageStore: ObservableObject {
         UserDefaults.standard.set(true, forKey: AlertSetting.enabledKey)
         if let snapshot {
             await deliverAlertsIfNeeded(for: snapshot)
+        }
+    }
+
+    /// Registers or unregisters the app as a login item via `SMAppService`.
+    func setLaunchAtLogin(_ enabled: Bool) {
+        guard !isPreview else { return }
+
+        do {
+            try LoginItem.setEnabled(enabled)
+            applyLoginItemState()
+            if LoginItem.state != .requiresApproval {
+                loginNotice = nil
+            }
+        } catch {
+            applyLoginItemState()
+            loginNotice = "Could not update launch at login: \(error.localizedDescription)"
+        }
+    }
+
+    /// Picks up changes made in System Settings → General → Login Items.
+    func refreshLoginItemState() {
+        guard !isPreview else { return }
+        applyLoginItemState()
+    }
+
+    private func applyLoginItemState() {
+        let state = LoginItem.state
+        launchAtLogin = state == .on
+        if state == .requiresApproval {
+            loginNotice = "Allow OpenCode Usage in System Settings → General → Login Items."
+        } else if loginNotice?.hasPrefix("Allow OpenCode Usage in System Settings") == true {
+            loginNotice = nil
         }
     }
 
