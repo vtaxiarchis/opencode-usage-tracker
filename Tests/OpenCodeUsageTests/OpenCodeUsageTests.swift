@@ -150,6 +150,135 @@ final class OpenCodeUsageTests: XCTestCase {
         XCTAssertEqual(me.effectiveRole, "owner")
     }
 
+    // MARK: - Allowance alerts
+
+    func testGoThresholdsAlertOncePerWindow() {
+        let workspace = Workspace(id: "org_test", name: "Test", usageURL: nil)
+
+        func snapshot(weeklyPercent: Double, reset: Double) -> Snapshot {
+            let go = GoLimits(
+                rolling: GoMeter(percent: 0, limited: false, resetsAt: 100),
+                weekly: GoMeter(percent: weeklyPercent, limited: false, resetsAt: reset),
+                monthly: GoMeter(percent: 0, limited: false, resetsAt: 500)
+            )
+            return Snapshot(
+                workspace: workspace,
+                account: nil,
+                limits: Limits(workspace: workspace, go: go, budgets: []),
+                rows: [],
+                usageError: nil,
+                fetchedAt: Date()
+            )
+        }
+
+        var notified: Set<String> = []
+        var result = AllowanceAlerts.evaluate(snapshot: snapshot(weeklyPercent: 79, reset: 1000), notified: notified)
+        XCTAssertTrue(result.alerts.isEmpty)
+        XCTAssertTrue(result.notified.isEmpty)
+
+        result = AllowanceAlerts.evaluate(snapshot: snapshot(weeklyPercent: 80, reset: 1000), notified: notified)
+        XCTAssertEqual(result.alerts.count, 1)
+        XCTAssertTrue(result.alerts[0].key.hasSuffix(":80"))
+        XCTAssertEqual(result.alerts[0].title, "Go weekly allowance at 80%")
+        notified = result.notified
+
+        // Same snapshot again must not repeat the alert.
+        result = AllowanceAlerts.evaluate(snapshot: snapshot(weeklyPercent: 82, reset: 1000), notified: notified)
+        XCTAssertTrue(result.alerts.isEmpty)
+        notified = result.notified
+
+        result = AllowanceAlerts.evaluate(snapshot: snapshot(weeklyPercent: 90, reset: 1000), notified: notified)
+        XCTAssertEqual(result.alerts.count, 1)
+        XCTAssertTrue(result.alerts[0].key.hasSuffix(":90"))
+        notified = result.notified
+
+        result = AllowanceAlerts.evaluate(snapshot: snapshot(weeklyPercent: 100, reset: 1000), notified: notified)
+        XCTAssertEqual(result.alerts.count, 1)
+        XCTAssertTrue(result.alerts[0].key.hasSuffix(":100"))
+        XCTAssertEqual(result.alerts[0].title, "Go weekly allowance used up")
+        notified = result.notified
+
+        // A reset window re-arms the thresholds.
+        result = AllowanceAlerts.evaluate(snapshot: snapshot(weeklyPercent: 85, reset: 2000), notified: notified)
+        XCTAssertEqual(result.alerts.count, 1)
+        XCTAssertTrue(result.alerts[0].key.contains(":2000:80"))
+        XCTAssertFalse(result.notified.contains { $0.contains(":1000:") }, "old window keys are pruned")
+    }
+
+    func testJumpAcrossThresholdsSendsSingleAlert() {
+        let workspace = Workspace(id: "org_test", name: "Test", usageURL: nil)
+        let go = GoLimits(
+            rolling: GoMeter(percent: 0, limited: false, resetsAt: 100),
+            weekly: GoMeter(percent: 96, limited: false, resetsAt: 1000),
+            monthly: GoMeter(percent: 0, limited: false, resetsAt: 500)
+        )
+        let snapshot = Snapshot(
+            workspace: workspace,
+            account: nil,
+            limits: Limits(workspace: workspace, go: go, budgets: []),
+            rows: [],
+            usageError: nil,
+            fetchedAt: Date()
+        )
+
+        let result = AllowanceAlerts.evaluate(snapshot: snapshot, notified: [])
+        XCTAssertEqual(result.alerts.count, 1)
+        XCTAssertTrue(result.alerts[0].key.hasSuffix(":90"))
+        XCTAssertEqual(result.alerts[0].title, "Go weekly allowance at 96%")
+        XCTAssertTrue(result.notified.contains { $0.hasSuffix(":80") })
+        XCTAssertTrue(result.notified.contains { $0.hasSuffix(":90") })
+
+        let again = AllowanceAlerts.evaluate(snapshot: snapshot, notified: result.notified)
+        XCTAssertTrue(again.alerts.isEmpty)
+    }
+
+    func testBudgetReachedAlertOnce() {
+        let workspace = Workspace(id: "org_test", name: "Test", usageURL: nil)
+
+        func snapshot(spent: Double, reset: Double) -> Snapshot {
+            let budget = Budget(id: "monthly", limit: 50, spent: spent, resetsAt: reset)
+            return Snapshot(
+                workspace: workspace,
+                account: nil,
+                limits: Limits(workspace: workspace, go: nil, budgets: [budget]),
+                rows: [],
+                usageError: nil,
+                fetchedAt: Date()
+            )
+        }
+
+        var result = AllowanceAlerts.evaluate(snapshot: snapshot(spent: 46.91, reset: 9000), notified: [])
+        XCTAssertTrue(result.alerts.isEmpty)
+
+        result = AllowanceAlerts.evaluate(snapshot: snapshot(spent: 50.01, reset: 9000), notified: result.notified)
+        XCTAssertEqual(result.alerts.count, 1)
+        XCTAssertEqual(result.alerts[0].title, "Budget reached: monthly")
+        XCTAssertTrue(result.alerts[0].body.contains("$50.01 of $50.00"))
+        XCTAssertTrue(result.alerts[0].key.hasSuffix(":limit"))
+
+        let repeatResult = AllowanceAlerts.evaluate(snapshot: snapshot(spent: 55, reset: 9000), notified: result.notified)
+        XCTAssertTrue(repeatResult.alerts.isEmpty)
+
+        let nextWindow = AllowanceAlerts.evaluate(snapshot: snapshot(spent: 51, reset: 9500), notified: result.notified)
+        XCTAssertEqual(nextWindow.alerts.count, 1)
+    }
+
+    func testNoLimitsKeepsNotifiedState() {
+        let workspace = Workspace(id: "org_test", name: "Test", usageURL: nil)
+        let snapshot = Snapshot(
+            workspace: workspace,
+            account: nil,
+            limits: nil,
+            rows: [],
+            usageError: "offline",
+            fetchedAt: Date()
+        )
+        let existing: Set<String> = ["go:weekly:1000:80"]
+        let result = AllowanceAlerts.evaluate(snapshot: snapshot, notified: existing)
+        XCTAssertTrue(result.alerts.isEmpty)
+        XCTAssertEqual(result.notified, existing)
+    }
+
     private func row(
         day: String,
         model: String,

@@ -39,6 +39,8 @@ final class UsageStore: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var isSpinning = false
     @Published private(set) var error: String?
+    @Published private(set) var alertsEnabled = false
+    @Published private(set) var alertNotice: String?
     /// Preview stores render fixed data (used for documentation screenshots)
     /// and never hit the network or the local OpenCode service.
     let isPreview: Bool
@@ -48,6 +50,7 @@ final class UsageStore: ObservableObject {
     init(preview: Snapshot? = nil) {
         snapshot = preview
         isPreview = preview != nil
+        alertsEnabled = preview == nil && UserDefaults.standard.bool(forKey: AlertSetting.enabledKey)
     }
 
     func start() {
@@ -71,8 +74,54 @@ final class UsageStore: ObservableObject {
             let next = try await OpenCodeClient.loadSnapshot(range: "30d")
             snapshot = next
             error = next.usageError
+            await deliverAlertsIfNeeded(for: next)
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+
+    /// Turns allowance alerts on or off. Enabling asks macOS for notification
+    /// permission; if it is denied the switch stays off and a notice is shown.
+    func setAlertsEnabled(_ enabled: Bool) async {
+        guard !isPreview else { return }
+
+        if !enabled {
+            alertsEnabled = false
+            alertNotice = nil
+            UserDefaults.standard.set(false, forKey: AlertSetting.enabledKey)
+            return
+        }
+
+        let granted = await AlertNotifier.requestAuthorization()
+        guard granted else {
+            alertsEnabled = false
+            alertNotice = "Notifications are disabled for OpenCode Usage in System Settings."
+            UserDefaults.standard.set(false, forKey: AlertSetting.enabledKey)
+            return
+        }
+
+        alertsEnabled = true
+        alertNotice = nil
+        UserDefaults.standard.set(true, forKey: AlertSetting.enabledKey)
+        if let snapshot {
+            await deliverAlertsIfNeeded(for: snapshot)
+        }
+    }
+
+    /// Checks the snapshot for newly crossed Go thresholds and reached budgets,
+    /// persists the notified state, and posts one notification per event.
+    private func deliverAlertsIfNeeded(for snapshot: Snapshot) async {
+        guard alertsEnabled, !isPreview else { return }
+        guard await AlertNotifier.isAuthorized() else { return }
+
+        let defaults = UserDefaults.standard
+        let stored = Set(defaults.stringArray(forKey: AlertSetting.notifiedKey) ?? [])
+        let outcome = AllowanceAlerts.evaluate(snapshot: snapshot, notified: stored)
+        guard outcome.notified != stored else { return }
+
+        defaults.set(outcome.notified.sorted(), forKey: AlertSetting.notifiedKey)
+        for alert in outcome.alerts {
+            await AlertNotifier.post(alert)
         }
     }
 
