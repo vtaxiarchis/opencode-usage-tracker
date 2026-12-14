@@ -66,3 +66,6 @@ echo "SHA256:     $SHA"
 echo
 echo "Publish with:"
 echo "  gh release create v$VERSION $ZIP --title \"v$VERSION\" --generate-notes"
+echo
+echo "Then update the Homebrew cask:"
+echo "  ./scripts/bump-cask.sh $VERSION $SHA"

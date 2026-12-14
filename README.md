@@ -367,11 +367,14 @@ Requires the Swift toolchain (Xcode or Command Line Tools).
 ./scripts/release.sh            # build a universal zip, optionally sign/notarize
 ```
 
-`scripts/release.sh` prints the exact `gh release create` command, and the
+`scripts/release.sh` prints the exact `gh release create` and
+`scripts/bump-cask.sh` commands. The
 [Release workflow](.github/workflows/release.yml) builds the same artifact when
-a `v*` tag is pushed. CI (`.github/workflows/ci.yml`) runs the unit tests and
-builds the universal app on every push and pull request. The tests use XCTest,
-so running `swift test` locally needs a full Xcode install.
+a `v*` tag is pushed and, if the optional `TAP_GITHUB_TOKEN` secret has write
+access to the tap repository, updates the Homebrew cask version and sha256
+automatically. CI (`.github/workflows/ci.yml`) runs the unit tests and builds
+the universal app on every push and pull request, caching `.build` between runs.
+The tests use XCTest, so running `swift test` locally needs a full Xcode install.
 
 ### Command line
 
@@ -399,6 +402,7 @@ scripts/install-plugin.sh     Install the OpenCode plugin
 scripts/doctor.sh             Health check
 scripts/uninstall.sh          Remove the app, plugin and preferences
 scripts/release.sh            Build a distributable zip (optional signing/notarization)
+scripts/bump-cask.sh          Update the Homebrew tap cask version and sha256
 scripts/make-icon.swift       Renders Resources/AppIcon.icns from the OpenCode mark
 docs/                         Logo and panel screenshots used in this README
 .github/workflows/            CI and release automation
