@@ -44,6 +44,7 @@ final class UsageStore: ObservableObject {
     @Published private(set) var launchAtLogin = false
     @Published private(set) var loginNotice: String?
     @Published private(set) var availableUpdate: AvailableUpdate?
+    @Published private(set) var updateCheckState: UpdateCheckState = .idle
     @Published var hoveredChartDate: Date?
     /// Preview stores render fixed data (used for documentation screenshots)
     /// and never hit the network or the local OpenCode service.
@@ -134,6 +135,22 @@ final class UsageStore: ObservableObject {
             UpdateChecker.storeUpdate(update)
         } catch {
             // Quiet: update checks never surface as usage errors.
+        }
+    }
+
+    /// User-initiated check with visible checking, up-to-date, and failure states.
+    func checkForUpdatesManually() async {
+        guard !isPreview, updateCheckState != .checking else { return }
+        updateCheckState = .checking
+        do {
+            let release = try await UpdateChecker.fetchLatest()
+            let update = UpdateChecker.availableUpdate(from: release)
+            availableUpdate = update
+            UpdateChecker.storeUpdate(update)
+            UserDefaults.standard.set(Date(), forKey: UpdateSetting.lastCheckKey)
+            updateCheckState = update == nil ? .upToDate : .idle
+        } catch {
+            updateCheckState = .failed
         }
     }
 

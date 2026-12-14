@@ -8,6 +8,13 @@ struct AvailableUpdate: Equatable, Identifiable {
     var id: String { tagName }
 }
 
+enum UpdateCheckState: Equatable {
+    case idle
+    case checking
+    case upToDate
+    case failed
+}
+
 enum UpdateSetting {
     static let lastCheckKey = "lastUpdateCheck"
     static let availableTagKey = "availableUpdateTag"
