@@ -119,7 +119,7 @@ func readmeLogo(pixels: Int = 256) -> Data {
         pixels: pixels,
         tileInset: 0,
         cornerRadius: 185.0 / 824.0,
-        markHeight: 0.72
+        markHeight: 0.88
     )
 }
 
