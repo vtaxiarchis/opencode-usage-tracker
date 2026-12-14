@@ -85,7 +85,18 @@ The macOS app is optional.
 
 ## Quick start
 
-**Build from source** (builds the universal app, installs it to
+**Homebrew** (installs the app):
+
+```bash
+brew tap vtaxiarchis/homebrew-opencode-usage-tracker
+brew install --cask opencode-usage-tracker
+```
+
+or **download the app** from the
+[latest release](https://github.com/vtaxiarchis/opencode-usage-tracker/releases/latest),
+unzip it, and move `OpenCodeUsage.app` into `~/Applications`.
+
+or **build from source** (builds the universal app, installs it to
 `~/Applications`, and installs the plugin):
 
 ```bash
@@ -101,11 +112,21 @@ cd opencode-usage-tracker
 3. Installs the OpenCode plugin into `~/.config/opencode/plugins/opencode-usage-tracker/`.
 4. Launches the app — look for the OpenCode mark in your menu bar.
 
+If you installed via Homebrew or a downloaded build, install the OpenCode
+plugin (the `console_usage` tool and `/usage` command) separately:
+
+```bash
+git clone https://github.com/vtaxiarchis/opencode-usage-tracker.git
+cd opencode-usage-tracker
+./scripts/install-plugin.sh
+```
+
+The plugin lives under `~/.config/opencode/plugins/opencode-usage-tracker/`.
 Restart any already-open OpenCode sessions (or run `/reload`) so they pick up
 the plugin.
 
 > The app is ad-hoc signed, so Gatekeeper prompts the first time you open it —
-> right-click → **Open**. No prebuilt binaries are distributed.
+> right-click → **Open**. (Developer ID notarization is on the roadmap.)
 
 To start the app at login: open **System Settings → General → Login Items** and
 add `OpenCodeUsage.app`.
@@ -272,8 +293,8 @@ works.
   `sqlite3 -readonly`, or uses `OPENCODE_API_KEY` if set.
 - No telemetry, analytics, or third-party requests. The only network calls are
   to opencode.ai and, for the app, the local OpenCode service.
-- The app is ad-hoc signed and built locally from source; no prebuilt binaries
-  are distributed.
+- The app is ad-hoc signed (`codesign --sign -`), either built locally from
+  source or downloaded from this repository's GitHub Releases.
 
 See [SECURITY.md](SECURITY.md) for the vulnerability reporting process.
 
