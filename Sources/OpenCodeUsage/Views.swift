@@ -122,6 +122,9 @@ struct UsageMenuView: View {
             if let notice = store.alertNotice {
                 errorSection(notice)
             }
+            if let notice = store.loginNotice {
+                errorSection(notice)
+            }
 
             palette.separator()
             footer
@@ -133,6 +136,7 @@ struct UsageMenuView: View {
         .preferredColorScheme(colorScheme)
         .task {
             if !store.isPreview {
+                store.refreshLoginItemState()
                 await store.refresh()
             }
         }
@@ -541,6 +545,14 @@ struct UsageMenuView: View {
                     Task { await store.setAlertsEnabled(choice == "on") }
                 }
 
+                menuControl(
+                    "Launch at login",
+                    value: label(for: store.launchAtLogin ? "on" : "off", in: loginOptions),
+                    options: loginOptions
+                ) { choice in
+                    store.setLaunchAtLogin(choice == "on")
+                }
+
                 Spacer()
 
                 Button { store.openConsole() } label: {
@@ -596,6 +608,13 @@ struct UsageMenuView: View {
         [
             MenuOption(id: "off", title: "Alerts: off"),
             MenuOption(id: "on", title: "Alerts: on"),
+        ]
+    }
+
+    private var loginOptions: [MenuOption] {
+        [
+            MenuOption(id: "off", title: "Login: off"),
+            MenuOption(id: "on", title: "Login: on"),
         ]
     }
 
