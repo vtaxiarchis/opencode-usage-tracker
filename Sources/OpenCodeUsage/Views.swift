@@ -717,6 +717,30 @@ struct UsageMenuView: View {
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help("Open the release page")
+            } else {
+                HStack(spacing: 8) {
+                    Button {
+                        Task { await store.checkForUpdatesManually() }
+                    } label: {
+                        Text(store.updateCheckState == .checking ? "Checking for updates…" : "Check for updates")
+                            .font(.caption2)
+                            .foregroundStyle(palette.muted)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(store.updateCheckState == .checking)
+
+                    if store.updateCheckState == .upToDate {
+                        Text("Up to date · v\(UpdateChecker.currentVersion())")
+                            .font(.caption2)
+                            .foregroundStyle(palette.faint)
+                    } else if store.updateCheckState == .failed {
+                        Text("Couldn't check for updates")
+                            .font(.caption2)
+                            .foregroundStyle(palette.warning)
+                    }
+
+                    Spacer(minLength: 0)
+                }
             }
         }
     }

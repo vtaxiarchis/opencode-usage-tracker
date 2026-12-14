@@ -69,7 +69,8 @@ The macOS app is optional.
   alert opens the Console.
 - **Launch at login** — a footer toggle (`Login: on/off`) backed by `SMAppService`.
 - **Update check** — silently compares the app version with the latest GitHub
-  release and shows an **Update available** link in the footer.
+  release once a day, with a **Check for updates** action in the footer. Shows
+  **Update available** with a link to the release when newer.
 - **Same account** — both pieces reuse the `opencode auth login` credential and
   show the organization it belongs to. No separate API key.
 - **Server plugin** — ask the model for usage or run `/usage` from any session.
@@ -167,8 +168,9 @@ outline, so the number is not paired with a gauge.
 
 The footer also has the refresh interval (1, 5, 15, or 30 minutes), the
 appearance (System, Light, or Dark), **Alerts: on/off**, and **Login: on/off**
-for launch at login. When a newer GitHub release exists, an **Update
-available** link appears under the footer and opens the release page. The
+for launch at login. The row below offers **Check for updates**, which shows
+**Up to date** or a failure message, and switches to an **Update available**
+link (opening the release page) when a newer GitHub release exists. The
 controls draw their own labels in the panel palette, so they stay readable even
 when the panel mode differs from the menu bar mode.
 
@@ -356,7 +358,7 @@ See [SECURITY.md](SECURITY.md) for the vulnerability reporting process.
 - **HTTP 403** — the account cannot read workspace usage. You need owner/admin, or an API key with Usage › Read.
 - **Go meters missing** — OpenCode is not running locally, or the service file is not readable.
 - **Menu bar shows the organization name instead of a number** — there was a usage fetch error; open the menu to read the message.
-- **Update available link** — the app checks GitHub Releases once a day after launch; the link opens the release page. If GitHub's API is rate-limited or offline, the check fails silently and the link keeps showing any update already known.
+- **Update available link** — the app checks GitHub Releases once a day after launch, and **Check for updates** forces a check with a visible result. The update link opens the release page; if GitHub's API is rate-limited or offline, the manual check reports that it couldn't check, while the daily check fails silently and keeps showing any update already known.
 - **No allowance alerts** — set **Alerts: on** in the panel footer and allow notifications when macOS asks. If the permission was denied earlier, enable notifications for **OpenCode Usage** in **System Settings → Notifications**. Alerts are only delivered while the app is running.
 - **Login: on shows a System Settings notice** — macOS has disabled the login item; open **System Settings → General → Login Items** and allow **OpenCode Usage**. The footer picks up the change the next time you open the panel.
 - **Text looks wrong in the panel** — check the palette without opening the menu:
