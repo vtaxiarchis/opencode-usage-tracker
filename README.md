@@ -36,6 +36,7 @@ The macOS app is optional.
 - [Quick start](#quick-start)
 - [The menu bar](#the-menu-bar)
 - [The panel](#the-panel)
+- [Allowance alerts](#allowance-alerts)
 - [OpenCode plugin](#opencode-plugin)
 - [How it works](#how-it-works)
 - [Privacy & security](#privacy--security)
@@ -59,6 +60,8 @@ The macOS app is optional.
 - **Today / 7 days / 30 days** — spend, requests, and tokens.
 - **Daily spend chart** — the last 14 days stacked by model, with a legend.
 - **Top models by cost** over the last 30 days.
+- **Allowance alerts** — optional macOS notifications when any Go window
+  crosses 80%, 90%, or 100%, and when a Console budget is reached.
 - **Same account** — both pieces reuse the `opencode auth login` credential and
   show the organization it belongs to. No separate API key.
 - **Server plugin** — ask the model for usage or run `/usage` from any session.
@@ -194,6 +197,27 @@ The screenshots above are rendered by the app itself from fictional demo data:
 
 ---
 
+## Allowance alerts
+
+Allowance alerts are macOS notifications that fire after each refresh when:
+
+- A Go allowance window (5-hour, weekly, or monthly) crosses **80%**, **90%**,
+  or **100%**.
+- A Console budget is reached (`spent >= limit`).
+
+They are **off by default**. Turn them on with **Alerts: on** in the panel
+footer; macOS asks for notification permission the first time. If permission is
+denied the switch stays off and the panel tells you to enable notifications for
+**OpenCode Usage** in System Settings.
+
+Each alert is delivered at most once per reset window, tracked by the window's
+reset timestamp. When a week or month resets, its thresholds arm again. A jump
+past several thresholds sends one notification for the highest one crossed
+(for example 0% → 96% sends a single “at 96%” alert), and the app has to be
+running to deliver notifications.
+
+---
+
 ## OpenCode plugin
 
 ### Install
@@ -292,7 +316,8 @@ works.
 - The macOS app queries the credential database read-only via
   `sqlite3 -readonly`, or uses `OPENCODE_API_KEY` if set.
 - No telemetry, analytics, or third-party requests. The only network calls are
-  to opencode.ai and, for the app, the local OpenCode service.
+  to opencode.ai and, for the app, the local OpenCode service. Allowance alerts
+  are local macOS notifications.
 - The app is ad-hoc signed (`codesign --sign -`), either built locally from
   source or downloaded from this repository's GitHub Releases.
 
@@ -307,6 +332,7 @@ See [SECURITY.md](SECURITY.md) for the vulnerability reporting process.
 - **HTTP 403** — the account cannot read workspace usage. You need owner/admin, or an API key with Usage › Read.
 - **Go meters missing** — OpenCode is not running locally, or the service file is not readable.
 - **Menu bar shows the organization name instead of a number** — there was a usage fetch error; open the menu to read the message.
+- **No allowance alerts** — set **Alerts: on** in the panel footer and allow notifications when macOS asks. If the permission was denied earlier, enable notifications for **OpenCode Usage** in **System Settings → Notifications**. Alerts are only delivered while the app is running.
 - **Text looks wrong in the panel** — check the palette without opening the menu:
 
   ```bash

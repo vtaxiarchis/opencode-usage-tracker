@@ -119,6 +119,9 @@ struct UsageMenuView: View {
             if let error = store.error {
                 errorSection(error)
             }
+            if let notice = store.alertNotice {
+                errorSection(notice)
+            }
 
             palette.separator()
             footer
@@ -530,6 +533,14 @@ struct UsageMenuView: View {
                     options: appearanceOptions
                 ) { appearance = $0 }
 
+                menuControl(
+                    "Allowance alerts",
+                    value: label(for: store.alertsEnabled ? "on" : "off", in: alertOptions),
+                    options: alertOptions
+                ) { choice in
+                    Task { await store.setAlertsEnabled(choice == "on") }
+                }
+
                 Spacer()
 
                 Button { store.openConsole() } label: {
@@ -578,6 +589,13 @@ struct UsageMenuView: View {
             MenuOption(id: "system", title: "System"),
             MenuOption(id: "light", title: "Light"),
             MenuOption(id: "dark", title: "Dark"),
+        ]
+    }
+
+    private var alertOptions: [MenuOption] {
+        [
+            MenuOption(id: "off", title: "Alerts: off"),
+            MenuOption(id: "on", title: "Alerts: on"),
         ]
     }
 
