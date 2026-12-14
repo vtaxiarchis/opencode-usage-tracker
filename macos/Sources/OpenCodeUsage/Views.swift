@@ -1,0 +1,645 @@
+import AppKit
+import Charts
+import SwiftUI
+
+struct MenuBarLabel: View {
+    @ObservedObject var store: UsageStore
+    @AppStorage(MenuBarSetting.periodKey) private var period = "7d"
+    @AppStorage(MenuBarSetting.unitKey) private var unit = "usd"
+
+    var body: some View {
+        HStack(spacing: 5) {
+            OpenCodeMark(progress: unit == "percent" ? store.menuBarRing(period: period) : nil)
+            Text(store.menuBarText(period: period, unit: unit))
+                .monospacedDigit()
+        }
+    }
+}
+
+/// The OpenCode logo mark, rendered as a template image so the system tints
+/// it like the rest of the menu bar. With a progress value its inner square
+/// fills from the bottom, so the mark doubles as an allowance gauge.
+private struct OpenCodeMark: View {
+    var progress: Double?
+    var size: CGFloat = 14
+
+    var body: some View {
+        Image(nsImage: OpenCodeIcon.mark(progress: progress, size: size))
+            .renderingMode(.template)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+@MainActor
+private enum OpenCodeIcon {
+    private static var cache: [String: NSImage] = [:]
+
+    /// The favicon's 512pt artwork: a square frame with a cut-out that fills
+    /// with `progress`. A template image only carries alpha, so the fill color
+    /// is irrelevant.
+    static func mark(progress: Double?, size: CGFloat) -> NSImage {
+        let percent = Int(((progress ?? 0) * 100).rounded())
+        let key = "\(Int(size))|\(percent)"
+        if let cached = cache[key] { return cached }
+
+        let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
+            // Scale the artwork's own bounds (x 128…384, y 96…416) rather than
+            // the full 512 canvas, so the mark fills the menu bar height.
+            let scale = size / 320
+            let dx = (size - 256 * scale) / 2
+            func rect(_ x: Double, _ y: Double, _ width: Double, _ height: Double) -> NSRect {
+                NSRect(
+                    x: dx + (x - 128) * scale,
+                    y: (y - 96) * scale,
+                    width: width * scale,
+                    height: height * scale
+                )
+            }
+
+            NSColor.black.setFill()
+
+            let frame = NSBezierPath()
+            frame.windingRule = .evenOdd
+            frame.appendRect(rect(128, 96, 256, 320))
+            frame.appendRect(rect(192, 160, 128, 192))
+            frame.fill()
+
+            if percent > 0 {
+                let height = 192 * Double(percent) / 100
+                NSBezierPath(rect: rect(192, 352 - height, 128, height)).fill()
+            }
+            return true
+        }
+        image.isTemplate = true
+        cache[key] = image
+        return image
+    }
+}
+
+struct UsageMenuView: View {
+    @ObservedObject var store: UsageStore
+    @AppStorage(MenuBarSetting.periodKey) private var menuBarPeriod = "7d"
+    @AppStorage(MenuBarSetting.unitKey) private var menuBarUnit = "usd"
+    @AppStorage("refreshMinutes") private var refreshMinutes = 5
+    @AppStorage("appearance") private var appearance = "system"
+    @Environment(\.colorScheme) private var systemScheme
+
+    private var palette: Palette {
+        switch appearance {
+        case "light": return .light
+        case "dark": return .dark
+        default: return systemScheme == .dark ? .dark : .light
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            header
+            palette.separator()
+
+            if let snapshot = store.snapshot {
+                if let go = snapshot.limits?.go {
+                    goSection(go)
+                }
+                if let budgets = snapshot.limits?.budgets, !budgets.isEmpty {
+                    budgetSection(budgets)
+                }
+                statsSection(snapshot)
+                chartSection(snapshot)
+                modelsSection(snapshot)
+            } else if store.isLoading {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small).tint(palette.accent)
+                    Text("Loading usage…").foregroundStyle(palette.muted)
+                }
+            }
+
+            if let error = store.error {
+                errorSection(error)
+            }
+
+            palette.separator()
+            footer
+        }
+        .padding(16)
+        .frame(width: 380)
+        .background(palette.background)
+        .tint(palette.accent)
+        .preferredColorScheme(colorScheme)
+        .task { await store.refresh() }
+    }
+
+    private var colorScheme: ColorScheme? {
+        switch appearance {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: 10) {
+            OpenCodeMark(progress: nil, size: 20)
+                .foregroundStyle(palette.accent)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(store.snapshot?.workspace.name ?? "OpenCode Usage")
+                    .font(.headline)
+                    .foregroundStyle(palette.text)
+                if let account = store.snapshot?.account {
+                    let detail = [account.email, account.role].compactMap { $0 }.joined(separator: " · ")
+                    Text(detail.isEmpty ? "Signed-in workspace" : detail)
+                        .font(.caption)
+                        .foregroundStyle(palette.muted)
+                } else {
+                    Text("Signed-in workspace")
+                        .font(.caption)
+                        .foregroundStyle(palette.muted)
+                }
+            }
+
+            Spacer()
+
+            Button {
+                store.refreshAnimated()
+            } label: {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .rotationEffect(.degrees(store.isSpinning ? 360 : 0))
+                    .animation(
+                        store.isSpinning ? .easeInOut(duration: 0.6) : nil,
+                        value: store.isSpinning
+                    )
+            }
+            .buttonStyle(.borderless)
+            .disabled(store.isLoading || store.isSpinning)
+            .help("Refresh now")
+        }
+    }
+
+    private func goSection(_ go: GoLimits) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            monthlyHero(go.monthly)
+            VStack(spacing: 6) {
+                meter("5 hours", go.rolling)
+                meter("Weekly", go.weekly)
+            }
+        }
+    }
+
+    private func monthlyHero(_ meter: GoMeter) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Monthly allowance")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.muted)
+                Spacer()
+                if let reset = resetText(meter) {
+                    Text(reset)
+                        .font(.caption2)
+                        .foregroundStyle(palette.faint)
+                }
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("\(Int(meter.percent.rounded()))%")
+                    .font(.system(size: 34, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(color(for: meter))
+                Text("used")
+                    .font(.caption)
+                    .foregroundStyle(palette.muted)
+                Spacer()
+            }
+
+            bar(meter.percent, tint: color(for: meter), height: 8)
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(palette.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(palette.border, lineWidth: 1)
+        )
+    }
+
+    private func resetText(_ meter: GoMeter) -> String? {
+        guard let milliseconds = meter.resetsAt, milliseconds > 0 else { return nil }
+        let date = Date(timeIntervalSince1970: milliseconds / 1000)
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        return "resets " + formatter.localizedString(for: date, relativeTo: Date())
+    }
+
+    private func meter(_ title: String, _ meter: GoMeter) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(palette.muted)
+                .frame(width: 52, alignment: .leading)
+            bar(meter.percent, tint: color(for: meter), height: 5)
+            Text("\(Int(meter.percent.rounded()))%")
+                .font(.caption)
+                .monospacedDigit()
+                .frame(width: 38, alignment: .trailing)
+                .foregroundStyle(palette.muted)
+        }
+    }
+
+    private func bar(_ percent: Double, tint: Color, height: CGFloat) -> some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(palette.overlay)
+                Capsule()
+                    .fill(tint)
+                    .frame(width: proxy.size.width * CGFloat(min(max(percent / 100, 0), 1)))
+            }
+        }
+        .frame(height: height)
+    }
+
+    private func color(for meter: GoMeter) -> Color {
+        if meter.limited || meter.percent >= 90 { return palette.danger }
+        if meter.percent >= 70 { return palette.warning }
+        return palette.go
+    }
+
+    @ViewBuilder
+    private func budgetSection(_ budgets: [Budget]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Budgets")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(palette.muted)
+            ForEach(budgets) { budget in
+                HStack {
+                    Text(budget.id)
+                        .font(.caption)
+                        .foregroundStyle(palette.text)
+                        .lineLimit(1)
+                    Spacer()
+                    Text("\(Format.usd(budget.spent)) / \(Format.usd(budget.limit))")
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(palette.muted)
+                }
+            }
+        }
+    }
+
+    private func statsSection(_ snapshot: Snapshot) -> some View {
+        HStack(spacing: 8) {
+            stat("Today", snapshot.today)
+            stat("7 days", snapshot.last7)
+            stat("30 days", snapshot.last30)
+        }
+    }
+
+    @ViewBuilder
+    private func chartSection(_ snapshot: Snapshot) -> some View {
+        let series = spendSeries(snapshot)
+        if !series.points.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Daily spend · 14 days")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.muted)
+                    Spacer()
+                    Text(Format.usd(series.total))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.text)
+                }
+
+                Chart(series.points) { point in
+                    BarMark(
+                        x: .value("Day", point.date, unit: .day),
+                        y: .value("Spend", point.cost)
+                    )
+                    .foregroundStyle(by: .value("Model", point.model))
+                    .cornerRadius(2)
+                }
+                .chartForegroundStyleScale(
+                    domain: series.models,
+                    range: series.models.indices.map { palette.chart[$0 % palette.chart.count] }
+                )
+                .chartLegend(.hidden)
+                .chartXScale(domain: series.start...series.end)
+                .chartXAxis {
+                    AxisMarks(values: .stride(by: .day, count: 3)) { value in
+                        AxisValueLabel {
+                            if let date = value.as(Date.self) {
+                                Text(date, format: .dateTime.month(.abbreviated).day())
+                                    .font(.caption2)
+                                    .foregroundStyle(palette.faint)
+                            }
+                        }
+                    }
+                }
+                .chartYAxis {
+                    AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
+                        AxisGridLine().foregroundStyle(palette.border)
+                        AxisValueLabel {
+                            if let amount = value.as(Double.self) {
+                                Text(Format.usd(amount))
+                                    .font(.caption2)
+                                    .foregroundStyle(palette.faint)
+                            }
+                        }
+                    }
+                }
+                .frame(height: 92)
+
+                chartLegend(series.models)
+            }
+        }
+    }
+
+    private func chartLegend(_ models: [String]) -> some View {
+        HStack(spacing: 10) {
+            ForEach(Array(models.enumerated()), id: \.element) { index, model in
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(palette.chart[index % palette.chart.count])
+                        .frame(width: 6, height: 6)
+                    Text(model)
+                        .font(.caption2)
+                        .foregroundStyle(palette.muted)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func spendSeries(_ snapshot: Snapshot) -> SpendSeries {
+        let last = Self.dayFormatter.date(from: Snapshot.utcDay(offset: 0)) ?? Date()
+        let start = Self.dayFormatter.date(from: Snapshot.utcDay(offset: -13)) ?? last
+        let end = Calendar.current.date(byAdding: .day, value: 1, to: last) ?? last
+        let cutoff = Snapshot.utcDay(offset: -13)
+
+        let recent = snapshot.rows.filter { $0.day >= cutoff }
+        let ranked = Dictionary(grouping: recent, by: { $0.model.isEmpty ? "unknown" : $0.model })
+            .map { (model: $0.key, cost: $0.value.reduce(0) { $0 + $1.cost }) }
+            .filter { $0.cost > 0 }
+            .sorted { $0.cost > $1.cost }
+        let top = ranked.prefix(4).map(\.model)
+
+        var buckets: [String: SpendPoint] = [:]
+        var hasOther = false
+
+        for row in recent where row.cost > 0 {
+            let model = top.contains(row.model) ? row.model : "Other"
+            if model == "Other" { hasOther = true }
+            let key = "\(row.day)|\(model)"
+            let date = Self.dayFormatter.date(from: row.day) ?? last
+            if let existing = buckets[key] {
+                buckets[key] = SpendPoint(
+                    id: key,
+                    model: model,
+                    date: existing.date,
+                    cost: existing.cost + row.cost
+                )
+            } else {
+                buckets[key] = SpendPoint(id: key, model: model, date: date, cost: row.cost)
+            }
+        }
+
+        let points = buckets.values.sorted { $0.date < $1.date }
+        let models = top + (hasOther ? ["Other"] : [])
+        let total = points.reduce(0) { $0 + $1.cost }
+        return SpendSeries(points: points, models: models, start: start, end: end, total: total)
+    }
+
+    private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.timeZone = .current
+        return formatter
+    }()
+
+    private func stat(_ title: String, _ totals: Totals) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(palette.muted)
+            Text(Format.usd(totals.cost))
+                .font(.system(.title3, design: .rounded).weight(.semibold))
+                .foregroundStyle(palette.text)
+            Text("\(Format.int(totals.requests)) req · \(Format.tokens(totals.tokens)) tok")
+                .font(.caption2)
+                .foregroundStyle(palette.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(palette.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(palette.border, lineWidth: 1)
+        )
+    }
+
+    @ViewBuilder
+    private func modelsSection(_ snapshot: Snapshot) -> some View {
+        let models = Array(snapshot.topModels.prefix(5))
+        if !models.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Top models · 30 days")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.muted)
+                ForEach(models) { item in
+                    HStack(spacing: 8) {
+                        Text(item.model)
+                            .font(.caption)
+                            .foregroundStyle(palette.text)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 6)
+                        Text(Format.usd(item.totals.cost))
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(palette.muted)
+                    }
+                }
+            }
+        }
+    }
+
+    private func errorSection(_ error: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(palette.warning)
+            Text(error)
+                .font(.caption)
+                .foregroundStyle(palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var footer: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                menuControl(
+                    "Menu bar period",
+                    value: label(for: menuBarPeriod, in: periodOptions),
+                    options: periodOptions
+                ) { menuBarPeriod = $0 }
+
+                menuControl(
+                    "Menu bar unit",
+                    value: label(for: menuBarUnit, in: unitOptions),
+                    options: unitOptions
+                ) { menuBarUnit = $0 }
+
+                menuControl(
+                    "Refresh interval",
+                    value: label(for: "\(refreshMinutes)", in: refreshOptions),
+                    options: refreshOptions
+                ) { refreshMinutes = Int($0) ?? 5 }
+
+                Spacer()
+
+                if let snapshot = store.snapshot {
+                    Text(snapshot.fetchedAt.formatted(date: .omitted, time: .shortened))
+                        .font(.caption2)
+                        .foregroundStyle(palette.faint)
+                }
+            }
+
+            if menuBarUnit == "percent" {
+                Text("Daily % uses the Go 5-hour window; weekly and monthly use their own windows.")
+                    .font(.caption2)
+                    .foregroundStyle(palette.faint)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack {
+                menuControl(
+                    "Appearance",
+                    value: label(for: appearance, in: appearanceOptions),
+                    options: appearanceOptions
+                ) { appearance = $0 }
+
+                Spacer()
+
+                Button { store.openConsole() } label: {
+                    Text("Open Console")
+                        .font(.caption)
+                        .foregroundStyle(palette.accent)
+                }
+                .buttonStyle(.plain)
+
+                Button { store.quit() } label: {
+                    Text("Quit")
+                        .font(.caption)
+                        .foregroundStyle(palette.muted)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var periodOptions: [MenuOption] {
+        [
+            MenuOption(id: "today", title: "Daily"),
+            MenuOption(id: "7d", title: "Weekly"),
+            MenuOption(id: "30d", title: "Monthly"),
+        ]
+    }
+
+    private var unitOptions: [MenuOption] {
+        [
+            MenuOption(id: "usd", title: "$"),
+            MenuOption(id: "percent", title: "%"),
+        ]
+    }
+
+    private var refreshOptions: [MenuOption] {
+        [
+            MenuOption(id: "1", title: "1 min"),
+            MenuOption(id: "5", title: "5 min"),
+            MenuOption(id: "15", title: "15 min"),
+            MenuOption(id: "30", title: "30 min"),
+        ]
+    }
+
+    private var appearanceOptions: [MenuOption] {
+        [
+            MenuOption(id: "system", title: "System"),
+            MenuOption(id: "light", title: "Light"),
+            MenuOption(id: "dark", title: "Dark"),
+        ]
+    }
+
+    private func label(for value: String, in options: [MenuOption]) -> String {
+        options.first { $0.id == value }?.title ?? value
+    }
+
+    private func menuControl(
+        _ title: String,
+        value: String,
+        options: [MenuOption],
+        select: @escaping (String) -> Void
+    ) -> some View {
+        HStack(spacing: 4) {
+            Text(value)
+                .font(.caption)
+                .foregroundStyle(palette.text)
+            Image(systemName: "chevron.down")
+                .font(.system(size: 8, weight: .semibold))
+                .foregroundStyle(palette.faint)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(palette.raised)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(palette.border, lineWidth: 1)
+        )
+        .overlay {
+            // Draw the label ourselves so it always uses the panel palette;
+            // a plain `Menu` label is tinted by the system appearance and can
+            // disappear when the panel mode and the menu bar mode differ.
+            Menu {
+                ForEach(options) { option in
+                    Button(option.title) { select(option.id) }
+                }
+            } label: {
+                Color.clear
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+        }
+        .fixedSize()
+        .help(title)
+    }
+}
+
+private struct SpendPoint: Identifiable {
+    let id: String
+    let model: String
+    let date: Date
+    let cost: Double
+}
+
+private struct MenuOption: Identifiable {
+    let id: String
+    let title: String
+}
+
+private struct SpendSeries {
+    let points: [SpendPoint]
+    let models: [String]
+    let start: Date
+    let end: Date
+    let total: Double
+}
