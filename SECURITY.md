@@ -30,5 +30,6 @@ If you find any code path that deviates from this, please report it privately.
 
 ## Release artifacts
 
-The macOS app is built locally from source by `scripts/install.sh` and ad-hoc
-signed (`codesign --sign -`). No prebuilt binaries are distributed.
+The macOS app is ad-hoc signed (`codesign --sign -`). It is built locally from
+source by `scripts/install.sh`, or downloaded from this repository's GitHub
+Releases (`OpenCodeUsage-macOS-universal.zip`).
