@@ -1,4 +1,5 @@
 import SwiftUI
+import OpenCodeUsageCore
 
 /// Colors sampled from opencode.ai.
 ///

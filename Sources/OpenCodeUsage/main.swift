@@ -2,6 +2,7 @@ import AppKit
 import Darwin
 import Foundation
 import SwiftUI
+import OpenCodeUsageCore
 
 if CommandLine.arguments.contains("--selftest") {
     Task {
@@ -22,12 +23,15 @@ if CommandLine.arguments.contains("--selftest") {
         ? CommandLine.arguments[index + 1]
         : "/tmp/panel"
 
+    let isDemo = CommandLine.arguments.contains("--demo")
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
 
     Task { @MainActor in
-        let store = UsageStore()
-        await store.refresh()
+        let store = isDemo ? UsageStore(preview: DemoData.snapshot()) : UsageStore()
+        if !isDemo {
+            await store.refresh()
+        }
         let previous = UserDefaults.standard.string(forKey: "appearance")
         for appearance in ["light", "dark"] {
             UserDefaults.standard.set(appearance, forKey: "appearance")
@@ -62,7 +66,8 @@ if CommandLine.arguments.contains("--selftest") {
         OpenCode Usage — macOS menu bar usage tracker
 
           --selftest        Fetch usage and print a summary, then exit
-          --snapshot PREFIX Render the panel to PREFIX-light.png and PREFIX-dark.png
+          --snapshot PREFIX [--demo] Render the panel to PREFIX-light.png and
+                                    PREFIX-dark.png (--demo uses fictional data)
           --help            Show this help
         """
     )

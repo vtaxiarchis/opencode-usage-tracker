@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    name: Build & package (macOS, universal)
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Show toolchain
+        run: swift --version
+
+      - name: Run tests
+        run: swift test
+
+      - name: Build universal & package .app
+        run: ./scripts/build.sh
+
+      - name: Zip the app
+        run: |
+          cd build
+          zip -r -q OpenCodeUsage.app.zip OpenCodeUsage.app
+
+      - name: Upload .app artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: OpenCodeUsage-macOS-universal
+          path: build/OpenCodeUsage.app.zip
+          if-no-files-found: error

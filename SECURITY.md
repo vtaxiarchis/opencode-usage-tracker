@@ -30,5 +30,5 @@ If you find any code path that deviates from this, please report it privately.
 
 ## Release artifacts
 
-The macOS app is built locally from source by `macos/install.sh` and ad-hoc
+The macOS app is built locally from source by `scripts/install.sh` and ad-hoc
 signed (`codesign --sign -`). No prebuilt binaries are distributed.

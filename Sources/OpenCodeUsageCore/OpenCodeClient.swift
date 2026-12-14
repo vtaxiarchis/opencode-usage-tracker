@@ -1,12 +1,12 @@
 import Foundation
 
-enum UsageError: LocalizedError {
+public enum UsageError: LocalizedError {
     case notSignedIn(String)
     case http(Int, String)
     case network(String)
     case parse(String)
 
-    var errorDescription: String? {
+    public var errorDescription: String? {
         switch self {
         case .notSignedIn(let message):
             return message
@@ -20,15 +20,15 @@ enum UsageError: LocalizedError {
     }
 }
 
-struct Credential {
-    let token: String
-    let metadata: [String: String]
+public struct Credential {
+    public let token: String
+    public let metadata: [String: String]
 }
 
-enum OpenCodeClient {
+public enum OpenCodeClient {
     private static let consoleAPI = URL(string: "https://opencode.ai/console/api/v2")!
 
-    static func loadSnapshot(range: String = "30d") async throws -> Snapshot {
+    public static func loadSnapshot(range: String = "30d") async throws -> Snapshot {
         let credential = try? loadCredential()
 
         async let meResult: MeResponse? = {
@@ -82,7 +82,7 @@ enum OpenCodeClient {
 
     // MARK: - Credential
 
-    static func loadCredential() throws -> Credential {
+    public static func loadCredential() throws -> Credential {
         if let key = ProcessInfo.processInfo.environment["OPENCODE_API_KEY"], !key.isEmpty {
             return Credential(token: key, metadata: [:])
         }
@@ -143,12 +143,12 @@ enum OpenCodeClient {
 
     // MARK: - Console API
 
-    static func fetchMe(_ token: String) async throws -> MeResponse {
+    public static func fetchMe(_ token: String) async throws -> MeResponse {
         let data = try await get(token, path: "/me", accept: "application/json")
         return try JSONDecoder().decode(MeResponse.self, from: data)
     }
 
-    static func fetchUsage(_ token: String, range: String) async throws -> [UsageRow] {
+    public static func fetchUsage(_ token: String, range: String) async throws -> [UsageRow] {
         let data = try await get(token, path: "/usage/export?range=\(range)", accept: "text/csv")
         let text = String(data: data, encoding: .utf8) ?? ""
         return parseUsageCSV(text)
@@ -215,7 +215,7 @@ enum OpenCodeClient {
 
     // MARK: - Local usage limits
 
-    static func fetchLimits() async -> Limits? {
+    public static func fetchLimits() async -> Limits? {
         let candidates = [
             "~/.local/state/opencode/service.json",
             "~/.config/opencode/service.json"
@@ -255,7 +255,7 @@ enum OpenCodeClient {
 
     // MARK: - CSV
 
-    static func parseUsageCSV(_ text: String) -> [UsageRow] {
+    public static func parseUsageCSV(_ text: String) -> [UsageRow] {
         let table = parseCSV(text)
         guard let header = table.first else { return [] }
 
