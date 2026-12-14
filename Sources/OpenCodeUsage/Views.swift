@@ -84,6 +84,7 @@ struct UsageMenuView: View {
     @AppStorage(MenuBarSetting.unitKey) private var menuBarUnit = "usd"
     @AppStorage("refreshMinutes") private var refreshMinutes = 5
     @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("chartRangeDays") private var chartRangeDays = 14
     @Environment(\.colorScheme) private var systemScheme
 
     private var palette: Palette {
@@ -137,7 +138,7 @@ struct UsageMenuView: View {
         .task {
             if !store.isPreview {
                 store.refreshLoginItemState()
-                await store.refresh()
+                await store.refreshIfStale()
             }
         }
     }
@@ -310,17 +311,19 @@ struct UsageMenuView: View {
 
     @ViewBuilder
     private func chartSection(_ snapshot: Snapshot) -> some View {
-        let series = spendSeries(snapshot)
+        let days = chartRangeDays == 30 ? 30 : 14
+        let series = spendSeries(snapshot, days: days)
         if !series.points.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Daily spend · 14 days")
+                HStack(alignment: .center, spacing: 8) {
+                    Text("Daily spend · \(days) days")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(palette.muted)
                     Spacer()
                     Text(Format.usd(series.total))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(palette.text)
+                    rangeToggle
                 }
 
                 Chart(series.points) { point in
@@ -338,7 +341,7 @@ struct UsageMenuView: View {
                 .chartLegend(.hidden)
                 .chartXScale(domain: series.start...series.end)
                 .chartXAxis {
-                    AxisMarks(values: .stride(by: .day, count: 3)) { value in
+                    AxisMarks(values: .stride(by: .day, count: days == 30 ? 5 : 3)) { value in
                         AxisValueLabel {
                             if let date = value.as(Date.self) {
                                 Text(date, format: .dateTime.month(.abbreviated).day())
@@ -361,10 +364,142 @@ struct UsageMenuView: View {
                     }
                 }
                 .frame(height: 92)
+                .chartOverlay { proxy in
+                    GeometryReader { geometry in
+                        Rectangle()
+                            .fill(.clear)
+                            .contentShape(Rectangle())
+                            .onContinuousHover { phase in
+                                switch phase {
+                                case .active(let location):
+                                    let plotFrame: Anchor<CGRect>?
+                                    if #available(macOS 14.0, *) {
+                                        plotFrame = proxy.plotFrame
+                                    } else {
+                                        plotFrame = proxy.plotAreaFrame
+                                    }
+                                    guard let plotFrame else {
+                                        store.hoveredChartDate = nil
+                                        return
+                                    }
+                                    let x = location.x - geometry[plotFrame].origin.x
+                                    if let date: Date = proxy.value(atX: x) {
+                                        store.hoveredChartDate = Self.dayFormatter.date(
+                                            from: Self.dayFormatter.string(from: date)
+                                        )
+                                    } else {
+                                        store.hoveredChartDate = nil
+                                    }
+                                case .ended:
+                                    store.hoveredChartDate = nil
+                                }
+                            }
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if let hoveredDate = store.hoveredChartDate, let details = hoverDetails(for: hoveredDate, in: series) {
+                        hoverCard(details, models: series.models)
+                    }
+                }
+                .onChange(of: chartRangeDays) { _ in
+                    store.hoveredChartDate = nil
+                }
 
                 chartLegend(series.models)
             }
         }
+    }
+
+    private var rangeToggle: some View {
+        let selectedDays = chartRangeDays == 30 ? 30 : 14
+        return HStack(spacing: 2) {
+            rangeOption("14d", days: 14, selected: selectedDays == 14)
+            rangeOption("30d", days: 30, selected: selectedDays == 30)
+        }
+        .padding(2)
+        .background(
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(palette.overlay)
+        )
+    }
+
+    private func rangeOption(_ title: String, days: Int, selected: Bool) -> some View {
+        Button {
+            chartRangeDays = days
+            store.hoveredChartDate = nil
+        } label: {
+            Text(title)
+                .font(.caption2.weight(selected ? .semibold : .regular))
+                .foregroundStyle(selected ? palette.text : palette.muted)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .background(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(selected ? palette.surface : Color.clear)
+                )
+        }
+        .buttonStyle(.plain)
+        .help("Show \(days) days")
+    }
+
+    private func hoverDetails(for date: Date, in series: SpendSeries) -> ChartHoverDetails? {
+        let key = Self.dayFormatter.string(from: date)
+        let dayPoints = series.points.filter { Self.dayFormatter.string(from: $0.date) == key }
+        guard let first = dayPoints.first else { return nil }
+        let items = series.models.compactMap { model -> ChartHoverItem? in
+            let cost = dayPoints.filter { $0.model == model }.reduce(0) { $0 + $1.cost }
+            return cost > 0 ? ChartHoverItem(id: model, model: model, cost: cost) : nil
+        }
+        let total = dayPoints.reduce(0) { $0 + $1.cost }
+        return ChartHoverDetails(date: first.date, items: items, total: total)
+    }
+
+    private func hoverCard(_ details: ChartHoverDetails, models: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(details.date, format: .dateTime.month(.abbreviated).day())
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(palette.text)
+            ForEach(details.items) { item in
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(palette.chart[(models.firstIndex(of: item.model) ?? 0) % palette.chart.count])
+                        .frame(width: 5, height: 5)
+                    Text(item.model)
+                        .font(.caption2)
+                        .foregroundStyle(palette.muted)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(Format.usd(item.cost))
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(palette.text)
+                }
+            }
+            Divider().overlay(palette.border)
+            HStack {
+                Text("Total")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(palette.muted)
+                Spacer(minLength: 8)
+                Text(Format.usd(details.total))
+                    .font(.caption2.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.text)
+            }
+        }
+        .padding(6)
+        .frame(width: 150)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(palette.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(palette.border, lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
+        .padding(4)
+        .allowsHitTesting(false)
     }
 
     private func chartLegend(_ models: [String]) -> some View {
@@ -384,11 +519,11 @@ struct UsageMenuView: View {
         }
     }
 
-    private func spendSeries(_ snapshot: Snapshot) -> SpendSeries {
+    private func spendSeries(_ snapshot: Snapshot, days: Int) -> SpendSeries {
         let last = Self.dayFormatter.date(from: Snapshot.utcDay(offset: 0)) ?? Date()
-        let start = Self.dayFormatter.date(from: Snapshot.utcDay(offset: -13)) ?? last
+        let start = Self.dayFormatter.date(from: Snapshot.utcDay(offset: -(days - 1))) ?? last
         let end = Calendar.current.date(byAdding: .day, value: 1, to: last) ?? last
-        let cutoff = Snapshot.utcDay(offset: -13)
+        let cutoff = Snapshot.utcDay(offset: -(days - 1))
 
         let recent = snapshot.rows.filter { $0.day >= cutoff }
         let ranked = Dictionary(grouping: recent, by: { $0.model.isEmpty ? "unknown" : $0.model })
@@ -523,7 +658,7 @@ struct UsageMenuView: View {
             }
 
             if menuBarUnit == "percent" {
-                Text("Daily % uses the Go 5-hour window; weekly and monthly use their own windows.")
+                Text("Percent uses a matching Console budget when defined; otherwise the Go 5-hour, weekly, or monthly window.")
                     .font(.caption2)
                     .foregroundStyle(palette.faint)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -568,6 +703,20 @@ struct UsageMenuView: View {
                         .foregroundStyle(palette.muted)
                 }
                 .buttonStyle(.plain)
+            }
+
+            if let update = store.availableUpdate {
+                Button { store.openUpdate() } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.down.circle.fill")
+                        Text("Update available · \(update.tagName)")
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.accent)
+                }
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help("Open the release page")
             }
         }
     }
@@ -683,5 +832,17 @@ private struct SpendSeries {
     let models: [String]
     let start: Date
     let end: Date
+    let total: Double
+}
+
+private struct ChartHoverItem: Identifiable {
+    let id: String
+    let model: String
+    let cost: Double
+}
+
+private struct ChartHoverDetails {
+    let date: Date
+    let items: [ChartHoverItem]
     let total: Double
 }

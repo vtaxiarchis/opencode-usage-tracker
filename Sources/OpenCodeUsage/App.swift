@@ -18,6 +18,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     ) async -> UNNotificationPresentationOptions {
         [.banner, .sound]
     }
+
+    /// Clicking an allowance alert opens the OpenCode Console (or whatever URL
+    /// the notification carried).
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        guard let raw = response.notification.request.content.userInfo["url"] as? String,
+              let url = URL(string: raw) else { return }
+        await MainActor.run {
+            NSWorkspace.shared.open(url)
+        }
+    }
 }
 
 struct OpenCodeUsageApp: App {

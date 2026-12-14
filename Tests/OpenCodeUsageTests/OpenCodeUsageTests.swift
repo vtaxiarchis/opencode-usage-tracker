@@ -279,6 +279,49 @@ final class OpenCodeUsageTests: XCTestCase {
         XCTAssertEqual(result.notified, existing)
     }
 
+    // MARK: - Version & persistence
+
+    func testVersionComparison() {
+        XCTAssertTrue(Version.isNewer("v1.1.0", than: "1.0.0"))
+        XCTAssertTrue(Version.isNewer("1.10.0", than: "1.9.9"))
+        XCTAssertTrue(Version.isNewer("1.2", than: "1.2.0") == false)
+        XCTAssertTrue(Version.isNewer("2", than: "1.9.9"))
+        XCTAssertFalse(Version.isNewer("1.1.0", than: "1.1.0"))
+        XCTAssertFalse(Version.isNewer("v1.0.9", than: "1.1.0"))
+        XCTAssertFalse(Version.isNewer("not-a-version", than: "1.0.0"))
+    }
+
+    func testSnapshotCodableRoundTrip() throws {
+        let workspace = Workspace(id: "org_test", name: "Test", usageURL: "https://opencode.ai/console/org_test")
+        let go = GoLimits(
+            rolling: GoMeter(percent: 1, limited: false, resetsAt: 100),
+            weekly: GoMeter(percent: 22, limited: false, resetsAt: 200),
+            monthly: GoMeter(percent: 52, limited: true, resetsAt: 300)
+        )
+        let budget = Budget(id: "monthly", limit: 50, spent: 26, resetsAt: 300)
+        let snapshot = Snapshot(
+            workspace: workspace,
+            account: Account(id: "usr_1", email: "person@example.com", role: "owner"),
+            limits: Limits(workspace: workspace, go: go, budgets: [budget]),
+            rows: [row(day: "2026-01-01", model: "m", requests: 2, cost: 0.5, input: 10, output: 20, cacheRead: 30, cacheWrite: 40)],
+            usageError: nil,
+            fetchedAt: Date(timeIntervalSince1970: 1_800_000_000)
+        )
+
+        let data = try JSONEncoder().encode(snapshot)
+        let decoded = try JSONDecoder().decode(Snapshot.self, from: data)
+
+        XCTAssertEqual(decoded.workspace.id, "org_test")
+        XCTAssertEqual(decoded.account?.email, "person@example.com")
+        XCTAssertEqual(decoded.limits?.go?.monthly.percent, 52)
+        XCTAssertEqual(decoded.limits?.go?.monthly.limited, true)
+        XCTAssertEqual(decoded.limits?.budgets.first?.percent, 52)
+        XCTAssertEqual(decoded.rows.count, 1)
+        XCTAssertEqual(decoded.rows[0].cacheWrite, 40)
+        XCTAssertEqual(decoded.rows[0].cost, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(decoded.fetchedAt.timeIntervalSince1970, 1_800_000_000, accuracy: 0.001)
+    }
+
     private func row(
         day: String,
         model: String,
