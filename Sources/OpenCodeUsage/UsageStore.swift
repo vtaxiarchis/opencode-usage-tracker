@@ -43,17 +43,21 @@ final class UsageStore: ObservableObject {
     @Published private(set) var alertNotice: String?
     @Published private(set) var launchAtLogin = false
     @Published private(set) var loginNotice: String?
+    @Published private(set) var availableUpdate: AvailableUpdate?
+    @Published var hoveredChartDate: Date?
     /// Preview stores render fixed data (used for documentation screenshots)
     /// and never hit the network or the local OpenCode service.
     let isPreview: Bool
 
     private var loop: Task<Void, Never>?
+    private var updateLoop: Task<Void, Never>?
 
     init(preview: Snapshot? = nil) {
-        snapshot = preview
+        snapshot = preview ?? SnapshotCache.load()
         isPreview = preview != nil
         alertsEnabled = preview == nil && UserDefaults.standard.bool(forKey: AlertSetting.enabledKey)
         if preview == nil {
+            availableUpdate = UpdateChecker.cachedUpdate()
             switch LoginItem.state {
             case .on:
                 launchAtLogin = true
@@ -67,6 +71,12 @@ final class UsageStore: ObservableObject {
 
     func start() {
         guard loop == nil, !isPreview else { return }
+        updateLoop = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.checkForUpdates(force: false)
+                try? await Task.sleep(nanoseconds: 86_400_000_000_000)
+            }
+        }
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
@@ -86,10 +96,50 @@ final class UsageStore: ObservableObject {
             let next = try await OpenCodeClient.loadSnapshot(range: "30d")
             snapshot = next
             error = next.usageError
+            if next.usageError == nil {
+                SnapshotCache.save(next)
+            }
             await deliverAlertsIfNeeded(for: next)
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    /// Refreshes on panel open only when there is no usable cached snapshot or
+    /// it is older than `maxAge`. A manual reload still forces a fetch.
+    func refreshIfStale(maxAge: TimeInterval = 30) async {
+        guard !isLoading, !isPreview else { return }
+        if let snapshot, snapshot.usageError == nil, error == nil,
+           Date().timeIntervalSince(snapshot.fetchedAt) < maxAge {
+            return
+        }
+        await refresh()
+    }
+
+    /// Daily silent update check against the latest GitHub release.
+    func checkForUpdates(force: Bool = false) async {
+        guard !isPreview else { return }
+        let defaults = UserDefaults.standard
+        let now = Date()
+        if !force, let last = defaults.object(forKey: UpdateSetting.lastCheckKey) as? Date,
+           now.timeIntervalSince(last) < 86_400 {
+            return
+        }
+        defaults.set(now, forKey: UpdateSetting.lastCheckKey)
+
+        do {
+            let release = try await UpdateChecker.fetchLatest()
+            let update = UpdateChecker.availableUpdate(from: release)
+            availableUpdate = update
+            UpdateChecker.storeUpdate(update)
+        } catch {
+            // Quiet: update checks never surface as usage errors.
+        }
+    }
+
+    func openUpdate() {
+        guard let url = availableUpdate?.url else { return }
+        NSWorkspace.shared.open(url)
     }
 
     /// Turns allowance alerts on or off. Enabling asks macOS for notification
@@ -164,8 +214,9 @@ final class UsageStore: ObservableObject {
         guard outcome.notified != stored else { return }
 
         defaults.set(outcome.notified.sorted(), forKey: AlertSetting.notifiedKey)
+        let url = consoleURL(for: snapshot)
         for alert in outcome.alerts {
-            await AlertNotifier.post(alert)
+            await AlertNotifier.post(alert, url: url)
         }
     }
 
@@ -190,8 +241,8 @@ final class UsageStore: ObservableObject {
         }
 
         if unit == "percent" {
-            guard let meter = goMeter(period: period, in: snapshot) else { return "—" }
-            return "\(Int(meter.percent.rounded()))%"
+            guard let percent = percentValue(period: period, in: snapshot) else { return "—" }
+            return "\(Int(percent.rounded()))%"
         }
 
         switch period {
@@ -204,11 +255,37 @@ final class UsageStore: ObservableObject {
         }
     }
 
-    /// Fraction of the Go allowance for the menu bar ring, using the same
-    /// window as the percentage text.
+    /// Fraction of the allowance or budget for the menu bar gauge, using the
+    /// same value as the percentage text.
     func menuBarRing(period: String) -> Double? {
-        guard let snapshot, let meter = goMeter(period: period, in: snapshot) else { return nil }
-        return meter.percent / 100
+        guard let snapshot, let percent = percentValue(period: period, in: snapshot) else { return nil }
+        return percent / 100
+    }
+
+    /// A Console budget matching the selected period takes precedence over the
+    /// Go allowance when one is defined.
+    private func percentValue(period: String, in snapshot: Snapshot) -> Double? {
+        if let budget = budget(for: period, in: snapshot) {
+            return budget.percent
+        }
+        return goMeter(period: period, in: snapshot)?.percent
+    }
+
+    private func budget(for period: String, in snapshot: Snapshot) -> Budget? {
+        guard let budgets = snapshot.limits?.budgets else { return nil }
+        let tokens: [String]
+        switch period {
+        case "today":
+            tokens = ["day", "daily", "today"]
+        case "7d":
+            tokens = ["week", "weekly"]
+        default:
+            tokens = ["month", "monthly"]
+        }
+        return budgets.first { budget in
+            let id = budget.id.lowercased()
+            return budget.limit > 0 && tokens.contains { id.contains($0) }
+        }
     }
 
     /// The Go allowance window that matches the selected spend period. Go
@@ -226,11 +303,14 @@ final class UsageStore: ObservableObject {
         }
     }
 
+    private func consoleURL(for snapshot: Snapshot) -> URL {
+        snapshot.limits?.workspace.usageURL.flatMap(URL.init(string:))
+            ?? snapshot.workspace.usageURL.flatMap(URL.init(string:))
+            ?? URL(string: "https://opencode.ai/console/")!
+    }
+
     func openConsole() {
-        let fallback = URL(string: "https://opencode.ai/console/")!
-        let url = snapshot?.limits?.workspace.usageURL.flatMap(URL.init(string:))
-            ?? snapshot?.workspace.usageURL.flatMap(URL.init(string:))
-            ?? fallback
+        let url = snapshot.map(consoleURL(for:)) ?? URL(string: "https://opencode.ai/console/")!
         NSWorkspace.shared.open(url)
     }
 

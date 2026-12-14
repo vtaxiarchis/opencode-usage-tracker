@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Console API
 
-public struct Workspace: Decodable {
+public struct Workspace: Codable {
     public let id: String
     public let name: String?
     public let usageURL: String?
@@ -20,7 +20,7 @@ public struct Workspace: Decodable {
     }
 }
 
-public struct Account {
+public struct Account: Codable {
     public let id: String?
     public let email: String?
     public let role: String?
@@ -55,7 +55,7 @@ public struct MeResponse: Decodable {
 
 // MARK: - Local usage limits
 
-public struct GoMeter: Decodable {
+public struct GoMeter: Codable {
     public let percent: Double
     public let limited: Bool
     public let resetsAt: Double?
@@ -67,7 +67,7 @@ public struct GoMeter: Decodable {
     }
 }
 
-public struct GoLimits: Decodable {
+public struct GoLimits: Codable {
     public let rolling: GoMeter
     public let weekly: GoMeter
     public let monthly: GoMeter
@@ -79,7 +79,7 @@ public struct GoLimits: Decodable {
     }
 }
 
-public struct Budget: Decodable, Identifiable {
+public struct Budget: Codable, Identifiable {
     public let id: String
     public let limit: Double
     public let spent: Double
@@ -91,9 +91,14 @@ public struct Budget: Decodable, Identifiable {
         self.spent = spent
         self.resetsAt = resetsAt
     }
+
+    /// Fraction of the budget used, as a percentage (can exceed 100).
+    public var percent: Double {
+        limit > 0 ? spent / limit * 100 : 0
+    }
 }
 
-public struct Limits: Decodable {
+public struct Limits: Codable {
     public let workspace: Workspace
     public let go: GoLimits?
     public let budgets: [Budget]
@@ -111,7 +116,7 @@ public struct LimitsEnvelope: Decodable {
 
 // MARK: - Usage
 
-public struct UsageRow {
+public struct UsageRow: Codable {
     public let day: String
     public let userType: String
     public let userID: String
@@ -187,7 +192,7 @@ public struct ModelUsage: Identifiable {
     public let totals: Totals
 }
 
-public struct Snapshot {
+public struct Snapshot: Codable {
     public let workspace: Workspace
     public let account: Account?
     public let limits: Limits?

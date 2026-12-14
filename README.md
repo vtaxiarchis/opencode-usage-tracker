@@ -51,18 +51,25 @@ The macOS app is optional.
 ## What it does
 
 - **Menu bar readout** — your choice of **Daily / Weekly / Monthly** spend,
-  shown in **dollars** or as **percent of the Go allowance**. In `%` mode the
-  OpenCode mark next to the number fills up like a gauge.
+  shown in **dollars** or as **percent**. Percent uses a matching Console
+  budget when defined, otherwise the Go allowance. In `%` mode the OpenCode
+  mark next to the number fills up like a gauge.
 - **Monthly Go allowance hero** — the headline percentage with a progress bar
   and reset time.
 - **Go meters** — the smaller rolling 5-hour and weekly meters underneath.
 - **Budgets**, when the workspace has them.
 - **Today / 7 days / 30 days** — spend, requests, and tokens.
-- **Daily spend chart** — the last 14 days stacked by model, with a legend.
+- **Daily spend chart** — 14 or 30 days stacked by model, with a legend and a
+  hover tooltip showing that day's per-model and total cost.
 - **Top models by cost** over the last 30 days.
+- **Instant open** — the last successful snapshot is cached locally, so the
+  menu bar and panel render immediately while a refresh runs in the background.
 - **Allowance alerts** — optional macOS notifications when any Go window
-  crosses 80%, 90%, or 100%, and when a Console budget is reached.
+  crosses 80%, 90%, or 100%, and when a Console budget is reached. Clicking an
+  alert opens the Console.
 - **Launch at login** — a footer toggle (`Login: on/off`) backed by `SMAppService`.
+- **Update check** — silently compares the app version with the latest GitHub
+  release and shows an **Update available** link in the footer.
 - **Same account** — both pieces reuse the `opencode auth login` credential and
   show the organization it belongs to. No separate API key.
 - **Server plugin** — ask the model for usage or run `/usage` from any session.
@@ -147,11 +154,12 @@ Use the controls at the bottom of the panel to set the readout in two steps:
 - **Unit** — `$` for dollars, or `%` for how much of the Go allowance is used.
 
 So `Monthly · $` shows the 30-day spend (for example `$12.34`), while
-`Monthly · %` shows the monthly Go allowance (for example `48%`). Daily
-percentages use Go's rolling 5-hour window, since that is the shortest
-allowance window Go reports; weekly and monthly percentages use their own
-windows. Percentages show `—` when OpenCode is not running, because the Go
-meters are read from the local service.
+`Monthly · %` shows the monthly allowance (for example `48%`). When the
+workspace defines a Console budget whose id matches the period (`daily`,
+`weekly`, or `monthly`, or contains `day`/`week`/`month`), `%` uses
+`spent / limit`; otherwise it falls back to the Go allowance (5-hour window for
+Daily, weekly and monthly windows for the others). Percentages show `—` when
+neither is available.
 
 In `%` mode the menu bar icon is the OpenCode mark with its inner square filled
 from the bottom up to the same percentage. In `$` mode the mark is shown as an
@@ -159,8 +167,10 @@ outline, so the number is not paired with a gauge.
 
 The footer also has the refresh interval (1, 5, 15, or 30 minutes), the
 appearance (System, Light, or Dark), **Alerts: on/off**, and **Login: on/off**
-for launch at login. The controls draw their own labels in the panel palette, so
-they stay readable even when the panel mode differs from the menu bar mode.
+for launch at login. When a newer GitHub release exists, an **Update
+available** link appears under the footer and opens the release page. The
+controls draw their own labels in the panel palette, so they stay readable even
+when the panel mode differs from the menu bar mode.
 
 ---
 
@@ -173,8 +183,14 @@ Click the menu bar item to see:
 - **OpenCode Go allowance** — the smaller rolling 5-hour and weekly meters underneath.
 - **Budgets**, when the workspace has them.
 - **Today / 7 days / 30 days** — spend, requests, and tokens.
-- **Daily spend chart** — the last 14 days stacked by model, with a legend.
+- **Daily spend chart** — 14 or 30 days stacked by model, with a legend and a
+  hover tooltip showing per-model costs for the hovered day.
 - **Top models by cost** over the last 30 days.
+
+The panel opens immediately from the cached snapshot; a background refresh
+replaces it when it finishes, and opening the panel again within 30 seconds
+reuses the fresh data without another request. The reload button always forces
+a fetch.
 
 The panel follows opencode.ai's palette in both modes. Light uses `#fbfbfb`
 background, `#ffffff` cards, `#161616` text, `#5c5c5c` secondary text, and
@@ -215,7 +231,8 @@ Each alert is delivered at most once per reset window, tracked by the window's
 reset timestamp. When a week or month resets, its thresholds arm again. A jump
 past several thresholds sends one notification for the highest one crossed
 (for example 0% → 96% sends a single “at 96%” alert), and the app has to be
-running to deliver notifications.
+running to deliver notifications. Clicking an alert opens the workspace's
+OpenCode Console page.
 
 ---
 
@@ -317,8 +334,14 @@ works.
 - The macOS app queries the credential database read-only via
   `sqlite3 -readonly`, or uses `OPENCODE_API_KEY` if set.
 - No telemetry, analytics, or third-party requests. The only network calls are
-  to opencode.ai and, for the app, the local OpenCode service. Allowance alerts
-  are local macOS notifications.
+  to opencode.ai, the GitHub Releases API for the daily update check, and, for
+  the app, the local OpenCode service. Allowance alerts are local macOS
+  notifications.
+- The app caches its last successful usage snapshot (which includes the
+  workspace name, account email, budgets, and usage rows) at
+  `~/Library/Application Support/OpenCodeUsage/snapshot.json` with owner-only
+  permissions so the panel can open instantly. `scripts/uninstall.sh` removes
+  it.
 - The app is ad-hoc signed (`codesign --sign -`), either built locally from
   source or downloaded from this repository's GitHub Releases.
 
@@ -333,6 +356,7 @@ See [SECURITY.md](SECURITY.md) for the vulnerability reporting process.
 - **HTTP 403** — the account cannot read workspace usage. You need owner/admin, or an API key with Usage › Read.
 - **Go meters missing** — OpenCode is not running locally, or the service file is not readable.
 - **Menu bar shows the organization name instead of a number** — there was a usage fetch error; open the menu to read the message.
+- **Update available link** — the app checks GitHub Releases once a day after launch; the link opens the release page. If GitHub's API is rate-limited or offline, the check fails silently and the link keeps showing any update already known.
 - **No allowance alerts** — set **Alerts: on** in the panel footer and allow notifications when macOS asks. If the permission was denied earlier, enable notifications for **OpenCode Usage** in **System Settings → Notifications**. Alerts are only delivered while the app is running.
 - **Login: on shows a System Settings notice** — macOS has disabled the login item; open **System Settings → General → Login Items** and allow **OpenCode Usage**. The footer picks up the change the next time you open the panel.
 - **Text looks wrong in the panel** — check the palette without opening the menu:

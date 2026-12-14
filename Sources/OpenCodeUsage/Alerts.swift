@@ -30,12 +30,15 @@ enum AlertNotifier {
         }
     }
 
-    static func post(_ alert: UsageAlert) async {
+    static func post(_ alert: UsageAlert, url: URL? = nil) async {
         guard hasBundle else { return }
         let content = UNMutableNotificationContent()
         content.title = alert.title
         content.body = alert.body
         content.sound = .default
+        if let url {
+            content.userInfo = ["url": url.absoluteString]
+        }
         let request = UNNotificationRequest(identifier: alert.key, content: content, trigger: nil)
         try? await UNUserNotificationCenter.current().add(request)
     }
