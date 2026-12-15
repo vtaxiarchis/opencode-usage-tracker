@@ -70,7 +70,9 @@ The macOS app is optional.
 - **Launch at login** — a footer toggle (`Login: on/off`) backed by `SMAppService`.
 - **Update check** — silently compares the app version with the latest GitHub
   release once a day, with a **Check for updates** action in the footer. Shows
-  **Update available** with a link to the release when newer.
+  **Update available** with a link to the release when newer, plus a small dot
+  on the menu bar item and an optional notification (when notifications are
+  allowed).
 - **Same account** — both pieces reuse the `opencode auth login` credential and
   show the organization it belongs to. No separate API key.
 - **Server plugin** — ask the model for usage or run `/usage` from any session.
@@ -170,9 +172,11 @@ The footer also has the refresh interval (1, 5, 15, or 30 minutes), the
 appearance (System, Light, or Dark), **Alerts: on/off**, and **Login: on/off**
 for launch at login. The row below offers **Check for updates**, which shows
 **Up to date** or a failure message, and switches to an **Update available**
-link (opening the release page) when a newer GitHub release exists. The
-controls draw their own labels in the panel palette, so they stay readable even
-when the panel mode differs from the menu bar mode.
+link (opening the release page) when a newer GitHub release exists. While an
+update is pending, the menu bar item also shows a small dot and the daily
+check posts one notification if notification permission is already granted.
+The controls draw their own labels in the panel palette, so they stay readable
+even when the panel mode differs from the menu bar mode.
 
 ---
 

@@ -19,6 +19,7 @@ enum UpdateSetting {
     static let lastCheckKey = "lastUpdateCheck"
     static let availableTagKey = "availableUpdateTag"
     static let availableURLKey = "availableUpdateURL"
+    static let notifiedTagKey = "updateNotifiedTag"
 }
 
 /// Checks GitHub Releases for a version newer than the running bundle. A full

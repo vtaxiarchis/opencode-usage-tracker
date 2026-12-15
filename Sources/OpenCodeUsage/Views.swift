@@ -11,9 +11,19 @@ struct MenuBarLabel: View {
     var body: some View {
         HStack(spacing: 5) {
             OpenCodeMark(progress: unit == "percent" ? store.menuBarRing(period: period) : nil)
-            Text(store.menuBarText(period: period, unit: unit))
+            // MenuBarExtra drops extra sibling views, so the update dot is part
+            // of the same Text value, just smaller than the metric.
+            readout
                 .monospacedDigit()
         }
+    }
+
+    private var readout: Text {
+        let value = store.menuBarText(period: period, unit: unit)
+        if store.availableUpdate != nil {
+            return Text(value) + Text(" ●").font(.system(size: 7))
+        }
+        return Text(value)
     }
 }
 
