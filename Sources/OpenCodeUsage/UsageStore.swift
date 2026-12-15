@@ -133,9 +133,26 @@ final class UsageStore: ObservableObject {
             let update = UpdateChecker.availableUpdate(from: release)
             availableUpdate = update
             UpdateChecker.storeUpdate(update)
+            await notifyUpdateIfNeeded(update)
         } catch {
             // Quiet: update checks never surface as usage errors.
         }
+    }
+
+    /// One optional notification per newly discovered update version, only if
+    /// the user has already granted notification permission for allowance alerts.
+    private func notifyUpdateIfNeeded(_ update: AvailableUpdate?) async {
+        guard let update else { return }
+        let defaults = UserDefaults.standard
+        guard defaults.string(forKey: UpdateSetting.notifiedTagKey) != update.tagName else { return }
+        guard await AlertNotifier.isAuthorized() else { return }
+        defaults.set(update.tagName, forKey: UpdateSetting.notifiedTagKey)
+        let alert = UsageAlert(
+            key: "update-\(update.tagName)",
+            title: "OpenCode Usage update available",
+            body: "Version \(update.tagName) is ready — click to download."
+        )
+        await AlertNotifier.post(alert, url: update.url)
     }
 
     /// User-initiated check with visible checking, up-to-date, and failure states.
