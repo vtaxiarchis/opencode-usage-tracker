@@ -170,13 +170,13 @@ outline, so the number is not paired with a gauge.
 
 The footer also has the refresh interval (1, 5, 15, or 30 minutes), the
 appearance (System, Light, or Dark), **Alerts: on/off**, and **Login: on/off**
-for launch at login. The row below offers **Check for updates**, which shows
-**Up to date** or a failure message, and switches to an **Update available**
-link (opening the release page) when a newer GitHub release exists. While an
-update is pending, the menu bar item also shows a small dot and the daily
-check posts one notification if notification permission is already granted.
-The controls draw their own labels in the panel palette, so they stay readable
-even when the panel mode differs from the menu bar mode.
+for launch at login. The row below has a **Check for updates** button, which
+shows **Up to date** or a failure message beside it, and switches to an
+**Update available** link (opening the release page) when a newer GitHub
+release exists. While an update is pending, the menu bar item also shows a
+small dot and the daily check posts one notification if notification permission
+is already granted. The controls draw their own labels in the panel palette, so
+they stay readable even when the panel mode differs from the menu bar mode.
 
 ---
 
