@@ -7,3 +7,6 @@ DerivedData/
 # macOS
 .DS_Store
 *.xcodeproj
+
+# Node
+node_modules/
