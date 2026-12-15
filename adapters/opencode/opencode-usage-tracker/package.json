@@ -1,0 +1,13 @@
+{
+  "name": "opencode-usage-tracker-plugin",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.5.1",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

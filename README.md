@@ -400,7 +400,17 @@ a `v*` tag is pushed and, if the optional `TAP_GITHUB_TOKEN` secret has write
 access to the tap repository, updates the Homebrew cask version and sha256
 automatically. CI (`.github/workflows/ci.yml`) runs the unit tests and builds
 the universal app on every push and pull request, caching `.build` between runs.
-The tests use XCTest, so running `swift test` locally needs a full Xcode install.
+It also type-checks the OpenCode plugin against `@opencode/plugin` with
+`tsc --noEmit` on Linux; run that check locally with:
+
+```bash
+cd adapters/opencode/opencode-usage-tracker
+npm ci
+npm run typecheck
+```
+
+The Swift tests use XCTest, so running `swift test` locally needs a full Xcode
+install.
 
 ### Command line
 
