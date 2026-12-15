@@ -732,12 +732,27 @@ struct UsageMenuView: View {
                     Button {
                         Task { await store.checkForUpdatesManually() }
                     } label: {
-                        Text(store.updateCheckState == .checking ? "Checking for updates…" : "Check for updates")
-                            .font(.caption2)
-                            .foregroundStyle(palette.muted)
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 9, weight: .semibold))
+                            Text(store.updateCheckState == .checking ? "Checking for updates…" : "Check for updates")
+                                .font(.caption)
+                        }
+                        .foregroundStyle(palette.text)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(palette.raised)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(palette.border, lineWidth: 1)
+                        )
                     }
                     .buttonStyle(.plain)
                     .disabled(store.updateCheckState == .checking)
+                    .help("Check GitHub Releases for a newer version")
 
                     if store.updateCheckState == .upToDate {
                         Text("Up to date · v\(UpdateChecker.currentVersion())")
