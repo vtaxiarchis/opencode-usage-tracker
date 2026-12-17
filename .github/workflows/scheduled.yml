@@ -1,0 +1,78 @@
+name: Scheduled checks
+
+on:
+  schedule:
+    # Every Monday at 06:00 UTC.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduled-checks
+  cancel-in-progress: true
+
+jobs:
+  plugin-upstream:
+    name: Plugin dependencies & upstream compatibility
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: adapters/opencode/opencode-usage-tracker
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Report outdated packages
+        run: |
+          {
+            echo "### Outdated plugin dependencies"
+            echo
+            echo '```'
+            npm outdated || true
+            echo '```'
+            echo
+            echo "Pinned @opencode/plugin: $(node -p "require('./node_modules/@opencode/plugin/package.json').version")"
+            echo "Latest @opencode/plugin: $(npm view @opencode/plugin version)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Type-check locked dependencies
+        run: npm run typecheck
+
+      - name: Type-check against latest dependencies
+        run: |
+          npm install --no-save --no-package-lock @opencode/plugin@latest @types/node@latest typescript@latest
+          npm run typecheck
+
+  macos-build:
+    name: Weekly macOS build & tests
+    runs-on: macos-26-intel
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Show toolchain
+        run: swift --version
+
+      - name: Cache SwiftPM build
+        uses: actions/cache@v6
+        with:
+          path: .build
+          key: ${{ runner.os }}-${{ runner.arch }}-swift-${{ hashFiles('Package.swift') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-swift-
+
+      - name: Run tests
+        run: swift test
+
+      - name: Build universal & package .app
+        run: ./scripts/build.sh
