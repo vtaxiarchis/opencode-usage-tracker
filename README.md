@@ -416,6 +416,15 @@ npm run typecheck
 The Swift tests use XCTest, so running `swift test` locally needs a full Xcode
 install.
 
+Dependabot checks the plugin's npm packages, the workflow actions, and
+`Package.swift` weekly (`.github/dependabot.yml`). A weekly **Scheduled checks**
+workflow (`.github/workflows/scheduled.yml`) reports outdated plugin
+dependencies, type-checks against the latest `@opencode/plugin`/TypeScript, and
+runs the macOS tests and universal build, so drift is caught even when there are
+no pushes. Pull requests use
+[`.github/pull_request_template.md`](.github/pull_request_template.md), and
+`main` requires the type-check and macOS build checks before merging.
+
 ### Command line
 
 ```bash
