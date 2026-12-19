@@ -402,7 +402,11 @@ Requires the Swift toolchain (Xcode or Command Line Tools).
 [Release workflow](.github/workflows/release.yml) builds the same artifact when
 a `v*` tag is pushed and, if the optional `TAP_GITHUB_TOKEN` secret has write
 access to the tap repository, updates the Homebrew cask version and sha256
-automatically. CI (`.github/workflows/ci.yml`) runs the unit tests and builds
+automatically. That token should be a **fine-grained PAT** limited to
+`vtaxiarchis/homebrew-opencode-usage-tracker` with only **Contents: read and
+write**; create one at
+`https://github.com/settings/personal-access-tokens/new` and run
+`./scripts/set-tap-token.sh` to validate and store it. CI (`.github/workflows/ci.yml`) runs the unit tests and builds
 the universal app on every push and pull request, caching `.build` between runs.
 It also type-checks the OpenCode plugin against `@opencode/plugin` with
 `tsc --noEmit` on Linux; run that check locally with:
@@ -417,7 +421,10 @@ The Swift tests use XCTest, so running `swift test` locally needs a full Xcode
 install.
 
 Dependabot checks the plugin's npm packages, the workflow actions, and
-`Package.swift` weekly (`.github/dependabot.yml`). A weekly **Scheduled checks**
+`Package.swift` weekly (`.github/dependabot.yml`). Its patch and minor PRs are
+auto-merged once the required checks pass
+(`.github/workflows/dependabot-automerge.yml`); major bumps stay open for
+review. A weekly **Scheduled checks**
 workflow (`.github/workflows/scheduled.yml`) reports outdated plugin
 dependencies, type-checks against the latest `@opencode/plugin`/TypeScript, and
 runs the macOS tests and universal build, so drift is caught even when there are
@@ -452,9 +459,10 @@ scripts/doctor.sh             Health check
 scripts/uninstall.sh          Remove the app, plugin and preferences
 scripts/release.sh            Build a distributable zip (optional signing/notarization)
 scripts/bump-cask.sh          Update the Homebrew tap cask version and sha256
+scripts/set-tap-token.sh      Validate a fine-grained PAT and set TAP_GITHUB_TOKEN
 scripts/make-icon.swift       Renders Resources/AppIcon.icns from the OpenCode mark
 docs/                         Logo and panel screenshots used in this README
-.github/workflows/            CI and release automation
+.github/workflows/            CI, release, scheduled checks, and Dependabot auto-merge
 LICENSE                       MIT license
 SECURITY.md                   Vulnerability reporting and credential handling
 ```
