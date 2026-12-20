@@ -32,6 +32,9 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Audit locked dependencies
+        run: npm audit --audit-level=moderate
+
       - name: Report outdated packages
         run: |
           {

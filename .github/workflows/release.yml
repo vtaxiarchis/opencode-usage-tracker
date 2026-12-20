@@ -13,7 +13,6 @@ jobs:
     runs-on: macos-26-intel
     env:
       CODE_SIGN_IDENTITY: ${{ secrets.CODE_SIGN_IDENTITY }}
-      TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -60,13 +59,3 @@ jobs:
           gh release create "$GITHUB_REF_NAME" build/OpenCodeUsage-macOS-universal.zip \
             --title "$GITHUB_REF_NAME" \
             --generate-notes
-
-      # Optional: set the TAP_GITHUB_TOKEN secret (a token with write access to
-      # the tap repo) to keep the Homebrew cask version and sha256 in sync.
-      - name: Update Homebrew cask (optional)
-        if: ${{ env.TAP_GITHUB_TOKEN != '' }}
-        env:
-          GH_TOKEN: ${{ env.TAP_GITHUB_TOKEN }}
-        run: |
-          SHA="$(shasum -a 256 build/OpenCodeUsage-macOS-universal.zip | awk '{print $1}')"
-          ./scripts/bump-cask.sh "${GITHUB_REF_NAME#v}" "$SHA"
