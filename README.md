@@ -400,21 +400,30 @@ Requires the Swift toolchain (Xcode or Command Line Tools).
 `scripts/release.sh` prints the exact `gh release create` and
 `scripts/bump-cask.sh` commands. The
 [Release workflow](.github/workflows/release.yml) builds the same artifact when
-a `v*` tag is pushed and, if the optional `TAP_GITHUB_TOKEN` secret has write
-access to the tap repository, updates the Homebrew cask version and sha256
-automatically. That token should be a **fine-grained PAT** limited to
-`vtaxiarchis/homebrew-opencode-usage-tracker` with only **Contents: read and
-write**; create one at
-`https://github.com/settings/personal-access-tokens/new` and run
-`./scripts/set-tap-token.sh` to validate and store it. CI (`.github/workflows/ci.yml`) runs the unit tests and builds
-the universal app on every push and pull request, caching `.build` between runs.
-It also type-checks the OpenCode plugin against `@opencode/plugin` with
-`tsc --noEmit` on Linux; run that check locally with:
+a `v*` tag is pushed. The Homebrew tap keeps itself in sync: a scheduled
+workflow in
+[`vtaxiarchis/homebrew-opencode-usage-tracker`](https://github.com/vtaxiarchis/homebrew-opencode-usage-tracker)
+runs daily (and on manual dispatch), reads the latest release here, downloads
+`OpenCodeUsage-macOS-universal.zip`, verifies its sha256, and commits the cask
+update with the tap repository's own `GITHUB_TOKEN` — no cross-repository
+secret or PAT is needed. To sync immediately instead of waiting for the daily
+run:
+
+```bash
+gh workflow run sync-cask.yml -R vtaxiarchis/homebrew-opencode-usage-tracker
+```
+
+CI (`.github/workflows/ci.yml`) runs the unit tests and builds the universal
+app on every push and pull request, caching `.build` between runs. It also
+type-checks the OpenCode plugin against `@opencode/plugin` with `tsc --noEmit`
+and runs `npm audit --audit-level=moderate` on Linux; run those checks locally
+with:
 
 ```bash
 cd adapters/opencode/opencode-usage-tracker
 npm ci
 npm run typecheck
+npm audit --audit-level=moderate
 ```
 
 The Swift tests use XCTest, so running `swift test` locally needs a full Xcode
@@ -426,9 +435,9 @@ auto-merged once the required checks pass
 (`.github/workflows/dependabot-automerge.yml`); major bumps stay open for
 review. A weekly **Scheduled checks**
 workflow (`.github/workflows/scheduled.yml`) reports outdated plugin
-dependencies, type-checks against the latest `@opencode/plugin`/TypeScript, and
-runs the macOS tests and universal build, so drift is caught even when there are
-no pushes. Pull requests use
+dependencies, audits them, type-checks against the latest
+`@opencode/plugin`/TypeScript, and runs the macOS tests and universal build, so
+drift is caught even when there are no pushes. Pull requests use
 [`.github/pull_request_template.md`](.github/pull_request_template.md), and
 `main` requires the type-check and macOS build checks before merging.
 
@@ -459,7 +468,6 @@ scripts/doctor.sh             Health check
 scripts/uninstall.sh          Remove the app, plugin and preferences
 scripts/release.sh            Build a distributable zip (optional signing/notarization)
 scripts/bump-cask.sh          Update the Homebrew tap cask version and sha256
-scripts/set-tap-token.sh      Validate a fine-grained PAT and set TAP_GITHUB_TOKEN
 scripts/make-icon.swift       Renders Resources/AppIcon.icns from the OpenCode mark
 docs/                         Logo and panel screenshots used in this README
 .github/workflows/            CI, release, scheduled checks, and Dependabot auto-merge
