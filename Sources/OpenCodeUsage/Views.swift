@@ -862,6 +862,10 @@ struct SettingsPopover: View {
                     }
                     .buttonStyle(.plain)
                     .help("Open the release page")
+
+                    if store.homebrewInstalled {
+                        homebrewUpgradeControls(update)
+                    }
                 } else {
                     HStack(spacing: 8) {
                         Button {
@@ -910,6 +914,75 @@ struct SettingsPopover: View {
         .background(palette.background)
         .tint(palette.accent)
         .preferredColorScheme(colorScheme)
+    }
+
+    @ViewBuilder
+    private func homebrewUpgradeControls(_ update: AvailableUpdate) -> some View {
+        switch store.homebrewUpgradeState {
+        case .idle:
+            Button {
+                Task { await store.upgradeViaHomebrew() }
+            } label: {
+                pillLabel("Upgrade via Homebrew", icon: "arrow.down.circle", prominent: true)
+            }
+            .buttonStyle(.plain)
+            .help("Runs brew upgrade --cask opencode-usage-tracker")
+        case .running:
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(palette.accent)
+                Text("Upgrading via Homebrew…")
+                    .font(.caption2)
+                    .foregroundStyle(palette.muted)
+            }
+        case .succeeded:
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Upgraded via Homebrew — restart to use \(update.tagName).")
+                    .font(.caption2)
+                    .foregroundStyle(palette.success)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    store.restartApplication()
+                } label: {
+                    pillLabel("Restart OpenCode Usage", icon: "arrow.clockwise", prominent: true)
+                }
+                .buttonStyle(.plain)
+            }
+        case .failed(let message):
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Homebrew upgrade failed: \(message)")
+                    .font(.caption2)
+                    .foregroundStyle(palette.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    Task { await store.upgradeViaHomebrew() }
+                } label: {
+                    pillLabel("Retry via Homebrew", icon: "arrow.down.circle")
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func pillLabel(_ title: String, icon: String, prominent: Bool = false) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 9, weight: .semibold))
+            Text(title)
+                .font(.caption)
+        }
+        .foregroundStyle(prominent ? palette.background : palette.text)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(prominent ? palette.accent : palette.raised)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(prominent ? Color.clear : palette.border, lineWidth: 1)
+        )
     }
 
     private var colorScheme: ColorScheme? {
