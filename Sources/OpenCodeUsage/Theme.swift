@@ -33,6 +33,14 @@ struct Palette {
             .frame(height: 1)
     }
 
+    static func resolved(appearance: String, systemScheme: ColorScheme) -> Palette {
+        switch appearance {
+        case "light": return .light
+        case "dark": return .dark
+        default: return systemScheme == .dark ? .dark : .light
+        }
+    }
+
     static let light = Palette(
         background: Color(hex: 0xFBFBFB),
         surface: Color(hex: 0xFFFFFF),

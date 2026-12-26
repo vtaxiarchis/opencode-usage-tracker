@@ -67,9 +67,9 @@ The macOS app is optional.
 - **Allowance alerts** — optional macOS notifications when any Go window
   crosses 80%, 90%, or 100%, and when a Console budget is reached. Clicking an
   alert opens the Console.
-- **Launch at login** — a footer toggle (`Login: on/off`) backed by `SMAppService`.
+- **Launch at login** — a `Login: on/off` toggle in the Settings popover, backed by `SMAppService`.
 - **Update check** — silently compares the app version with the latest GitHub
-  release once a day, with a **Check for updates** action in the footer. Shows
+  release once a day, with a **Check for updates** action in Settings. Shows
   **Update available** with a link to the release when newer, plus a small dot
   on the menu bar item and an optional notification (when notifications are
   allowed).
@@ -142,7 +142,7 @@ the plugin.
 > The app is ad-hoc signed, so Gatekeeper prompts the first time you open it —
 > right-click → **Open**. (Developer ID notarization is on the roadmap.)
 
-To start the app at login, set **Login: on** in the panel footer (macOS may ask
+To start the app at login, open the gear button in the panel header and set **Login: on** (macOS may ask
 you to allow it under **System Settings → General → Login Items**).
 
 ---
@@ -168,15 +168,17 @@ In `%` mode the menu bar icon is the OpenCode mark with its inner square filled
 from the bottom up to the same percentage. In `$` mode the mark is shown as an
 outline, so the number is not paired with a gauge.
 
-The footer also has the refresh interval (1, 5, 15, or 30 minutes), the
-appearance (System, Light, or Dark), **Alerts: on/off**, and **Login: on/off**
-for launch at login. The row below has a **Check for updates** button, which
-shows **Up to date** or a failure message beside it, and switches to an
-**Update available** link (opening the release page) when a newer GitHub
-release exists. While an update is pending, the menu bar item also shows a
-small dot and the daily check posts one notification if notification permission
-is already granted. The controls draw their own labels in the panel palette, so
-they stay readable even when the panel mode differs from the menu bar mode.
+The gear button in the header opens a compact **Settings** popover with the
+menu bar period, unit, and refresh interval (1, 5, 15, or 30 minutes), the
+appearance (System, Light, or Dark), **Alerts: on/off**, **Login: on/off** for
+launch at login, and the update check (current version, **Check for updates**
+with **Up to date**/failure feedback, or an **Update available** link opening
+the release page). The panel footer stays slim: last refresh time, **Open
+Console**, and **Quit**. While an update is pending, the menu bar item also
+shows a small dot and the daily check posts one notification if notification
+permission is already granted. The controls draw their own labels in the panel
+palette, so they stay readable even when the panel mode differs from the menu
+bar mode.
 
 ---
 
@@ -228,9 +230,9 @@ Allowance alerts are macOS notifications that fire after each refresh when:
   or **100%**.
 - A Console budget is reached (`spent >= limit`).
 
-They are **off by default**. Turn them on with **Alerts: on** in the panel
-footer; macOS asks for notification permission the first time. If permission is
-denied the switch stays off and the panel tells you to enable notifications for
+They are **off by default**. Turn them on with **Alerts: on** in the Settings
+popover; macOS asks for notification permission the first time. If permission is
+denied the switch stays off and the popover tells you to enable notifications for
 **OpenCode Usage** in System Settings.
 
 Each alert is delivered at most once per reset window, tracked by the window's
@@ -362,9 +364,9 @@ See [SECURITY.md](SECURITY.md) for the vulnerability reporting process.
 - **HTTP 403** — the account cannot read workspace usage. You need owner/admin, or an API key with Usage › Read.
 - **Go meters missing** — OpenCode is not running locally, or the service file is not readable.
 - **Menu bar shows the organization name instead of a number** — there was a usage fetch error; open the menu to read the message.
-- **Update available link** — the app checks GitHub Releases once a day after launch, and **Check for updates** forces a check with a visible result. The update link opens the release page; if GitHub's API is rate-limited or offline, the manual check reports that it couldn't check, while the daily check fails silently and keeps showing any update already known.
-- **No allowance alerts** — set **Alerts: on** in the panel footer and allow notifications when macOS asks. If the permission was denied earlier, enable notifications for **OpenCode Usage** in **System Settings → Notifications**. Alerts are only delivered while the app is running.
-- **Login: on shows a System Settings notice** — macOS has disabled the login item; open **System Settings → General → Login Items** and allow **OpenCode Usage**. The footer picks up the change the next time you open the panel.
+- **Update available link** — the app checks GitHub Releases once a day after launch, and **Check for updates** in Settings forces a check with a visible result. The update link opens the release page; if GitHub's API is rate-limited or offline, the manual check reports that it couldn't check, while the daily check fails silently and keeps showing any update already known.
+- **No allowance alerts** — open Settings (gear icon) and set **Alerts: on**, then allow notifications when macOS asks. If the permission was denied earlier, enable notifications for **OpenCode Usage** in **System Settings → Notifications**. Alerts are only delivered while the app is running.
+- **Login: on shows a System Settings notice** — macOS has disabled the login item; open **System Settings → General → Login Items** and allow **OpenCode Usage**. The Settings popover picks up the change the next time you open the panel.
 - **Text looks wrong in the panel** — check the palette without opening the menu:
 
   ```bash
