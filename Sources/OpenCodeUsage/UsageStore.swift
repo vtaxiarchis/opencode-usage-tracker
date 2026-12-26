@@ -45,6 +45,8 @@ final class UsageStore: ObservableObject {
     @Published private(set) var loginNotice: String?
     @Published private(set) var availableUpdate: AvailableUpdate?
     @Published private(set) var updateCheckState: UpdateCheckState = .idle
+    @Published private(set) var homebrewInstalled = false
+    @Published private(set) var homebrewUpgradeState: HomebrewUpgradeState = .idle
     @Published var hoveredChartDate: Date?
     @Published var showSettings = false
     /// Preview stores render fixed data (used for documentation screenshots)
@@ -73,6 +75,9 @@ final class UsageStore: ObservableObject {
 
     func start() {
         guard loop == nil, !isPreview else { return }
+        Task { [weak self] in
+            await self?.refreshHomebrewInstall()
+        }
         updateLoop = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.checkForUpdates(force: false)
@@ -175,6 +180,36 @@ final class UsageStore: ObservableObject {
     func openUpdate() {
         guard let url = availableUpdate?.url else { return }
         NSWorkspace.shared.open(url)
+    }
+
+    func refreshHomebrewInstall() async {
+        guard !isPreview else { return }
+        homebrewInstalled = await HomebrewCask.isInstalled()
+    }
+
+    /// Upgrades the installed Homebrew cask in place. The running process keeps
+    /// its old binary until the user restarts.
+    func upgradeViaHomebrew() async {
+        guard !isPreview, homebrewUpgradeState != .running else { return }
+        homebrewUpgradeState = .running
+        switch await HomebrewCask.upgrade() {
+        case .success:
+            homebrewUpgradeState = .succeeded
+            await refreshHomebrewInstall()
+        case .failure(let error):
+            homebrewUpgradeState = .failed(error.message)
+        }
+    }
+
+    func restartApplication() {
+        let url = Bundle.main.bundleURL
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, _ in
+            Task { @MainActor in
+                NSApplication.shared.terminate(nil)
+            }
+        }
     }
 
     /// Turns allowance alerts on or off. Enabling asks macOS for notification

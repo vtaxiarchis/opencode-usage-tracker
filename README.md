@@ -173,12 +173,15 @@ menu bar period, unit, and refresh interval (1, 5, 15, or 30 minutes), the
 appearance (System, Light, or Dark), **Alerts: on/off**, **Login: on/off** for
 launch at login, and the update check (current version, **Check for updates**
 with **Up to date**/failure feedback, or an **Update available** link opening
-the release page). The panel footer stays slim: last refresh time, **Open
-Console**, and **Quit**. While an update is pending, the menu bar item also
-shows a small dot and the daily check posts one notification if notification
-permission is already granted. The controls draw their own labels in the panel
-palette, so they stay readable even when the panel mode differs from the menu
-bar mode.
+the release page). If the app was installed with Homebrew Cask, the update
+section also offers **Upgrade via Homebrew**, which runs
+`brew upgrade --cask opencode-usage-tracker` and then offers **Restart OpenCode
+Usage** to switch to the upgraded bundle (with progress and failure details in
+the popover). The panel footer stays slim: last refresh time, **Open Console**,
+and **Quit**. While an update is pending, the menu bar item also shows a small
+dot and the daily check posts one notification if notification permission is
+already granted. The controls draw their own labels in the panel palette, so
+they stay readable even when the panel mode differs from the menu bar mode.
 
 ---
 
