@@ -98,11 +98,7 @@ struct UsageMenuView: View {
     @Environment(\.colorScheme) private var systemScheme
 
     private var palette: Palette {
-        switch appearance {
-        case "light": return .light
-        case "dark": return .dark
-        default: return systemScheme == .dark ? .dark : .light
-        }
+        Palette.resolved(appearance: appearance, systemScheme: systemScheme)
     }
 
     var body: some View {
@@ -129,12 +125,6 @@ struct UsageMenuView: View {
 
             if let error = store.error {
                 errorSection(error)
-            }
-            if let notice = store.alertNotice {
-                errorSection(notice)
-            }
-            if let notice = store.loginNotice {
-                errorSection(notice)
             }
 
             palette.separator()
@@ -184,19 +174,33 @@ struct UsageMenuView: View {
 
             Spacer()
 
-            Button {
-                store.refreshAnimated()
-            } label: {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .rotationEffect(.degrees(store.isSpinning ? 360 : 0))
-                    .animation(
-                        store.isSpinning ? .easeInOut(duration: 0.6) : nil,
-                        value: store.isSpinning
-                    )
+            HStack(spacing: 12) {
+                Button {
+                    store.showSettings.toggle()
+                } label: {
+                    Image(systemName: "gearshape")
+                        .foregroundStyle(palette.muted)
+                }
+                .buttonStyle(.borderless)
+                .help("Settings")
+                .popover(isPresented: $store.showSettings, arrowEdge: .bottom) {
+                    SettingsPopover(store: store)
+                }
+
+                Button {
+                    store.refreshAnimated()
+                } label: {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .rotationEffect(.degrees(store.isSpinning ? 360 : 0))
+                        .animation(
+                            store.isSpinning ? .easeInOut(duration: 0.6) : nil,
+                            value: store.isSpinning
+                        )
+                }
+                .buttonStyle(.borderless)
+                .disabled(store.isLoading || store.isSpinning)
+                .help("Refresh now")
             }
-            .buttonStyle(.borderless)
-            .disabled(store.isLoading || store.isSpinning)
-            .help("Refresh now")
         }
     }
 
@@ -638,194 +642,75 @@ struct UsageMenuView: View {
     }
 
     private var footer: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                menuControl(
-                    "Menu bar period",
-                    value: label(for: menuBarPeriod, in: periodOptions),
-                    options: periodOptions
-                ) { menuBarPeriod = $0 }
-
-                menuControl(
-                    "Menu bar unit",
-                    value: label(for: menuBarUnit, in: unitOptions),
-                    options: unitOptions
-                ) { menuBarUnit = $0 }
-
-                menuControl(
-                    "Refresh interval",
-                    value: label(for: "\(refreshMinutes)", in: refreshOptions),
-                    options: refreshOptions
-                ) { refreshMinutes = Int($0) ?? 5 }
-
-                Spacer()
-
-                if let snapshot = store.snapshot {
-                    Text(snapshot.fetchedAt.formatted(date: .omitted, time: .shortened))
-                        .font(.caption2)
-                        .foregroundStyle(palette.faint)
-                }
-            }
-
-            if menuBarUnit == "percent" {
-                Text("Percent uses a matching Console budget when defined; otherwise the Go 5-hour, weekly, or monthly window.")
+        HStack(spacing: 10) {
+            if let snapshot = store.snapshot {
+                Text(snapshot.fetchedAt.formatted(date: .omitted, time: .shortened))
                     .font(.caption2)
                     .foregroundStyle(palette.faint)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            HStack {
-                menuControl(
-                    "Appearance",
-                    value: label(for: appearance, in: appearanceOptions),
-                    options: appearanceOptions
-                ) { appearance = $0 }
+            Spacer()
 
-                menuControl(
-                    "Allowance alerts",
-                    value: label(for: store.alertsEnabled ? "on" : "off", in: alertOptions),
-                    options: alertOptions
-                ) { choice in
-                    Task { await store.setAlertsEnabled(choice == "on") }
-                }
-
-                menuControl(
-                    "Launch at login",
-                    value: label(for: store.launchAtLogin ? "on" : "off", in: loginOptions),
-                    options: loginOptions
-                ) { choice in
-                    store.setLaunchAtLogin(choice == "on")
-                }
-
-                Spacer()
-
-                Button { store.openConsole() } label: {
-                    Text("Open Console")
-                        .font(.caption)
-                        .foregroundStyle(palette.accent)
-                }
-                .buttonStyle(.plain)
-
-                Button { store.quit() } label: {
-                    Text("Quit")
-                        .font(.caption)
-                        .foregroundStyle(palette.muted)
-                }
-                .buttonStyle(.plain)
-            }
-
-            if let update = store.availableUpdate {
-                Button { store.openUpdate() } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "arrow.down.circle.fill")
-                        Text("Update available · \(update.tagName)")
-                    }
-                    .font(.caption.weight(.semibold))
+            Button { store.openConsole() } label: {
+                Text("Open Console")
+                    .font(.caption)
                     .foregroundStyle(palette.accent)
-                }
-                .buttonStyle(.plain)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .help("Open the release page")
-            } else {
-                HStack(spacing: 8) {
-                    Button {
-                        Task { await store.checkForUpdatesManually() }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                                .font(.system(size: 9, weight: .semibold))
-                            Text(store.updateCheckState == .checking ? "Checking for updates…" : "Check for updates")
-                                .font(.caption)
-                        }
-                        .foregroundStyle(palette.text)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(palette.raised)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(palette.border, lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(store.updateCheckState == .checking)
-                    .help("Check GitHub Releases for a newer version")
-
-                    if store.updateCheckState == .upToDate {
-                        Text("Up to date · v\(UpdateChecker.currentVersion())")
-                            .font(.caption2)
-                            .foregroundStyle(palette.faint)
-                    } else if store.updateCheckState == .failed {
-                        Text("Couldn't check for updates")
-                            .font(.caption2)
-                            .foregroundStyle(palette.warning)
-                    }
-
-                    Spacer(minLength: 0)
-                }
             }
+            .buttonStyle(.plain)
+
+            Button { store.quit() } label: {
+                Text("Quit")
+                    .font(.caption)
+                    .foregroundStyle(palette.muted)
+            }
+            .buttonStyle(.plain)
         }
     }
+}
 
-    private var periodOptions: [MenuOption] {
-        [
-            MenuOption(id: "today", title: "Daily"),
-            MenuOption(id: "7d", title: "Weekly"),
-            MenuOption(id: "30d", title: "Monthly"),
-        ]
-    }
+private enum MenuOptions {
+    static let period = [
+        MenuOption(id: "today", title: "Daily"),
+        MenuOption(id: "7d", title: "Weekly"),
+        MenuOption(id: "30d", title: "Monthly"),
+    ]
+    static let unit = [
+        MenuOption(id: "usd", title: "$"),
+        MenuOption(id: "percent", title: "%"),
+    ]
+    static let refresh = [
+        MenuOption(id: "1", title: "1 min"),
+        MenuOption(id: "5", title: "5 min"),
+        MenuOption(id: "15", title: "15 min"),
+        MenuOption(id: "30", title: "30 min"),
+    ]
+    static let appearance = [
+        MenuOption(id: "system", title: "System"),
+        MenuOption(id: "light", title: "Light"),
+        MenuOption(id: "dark", title: "Dark"),
+    ]
+    static let alerts = [
+        MenuOption(id: "off", title: "Alerts: off"),
+        MenuOption(id: "on", title: "Alerts: on"),
+    ]
+    static let login = [
+        MenuOption(id: "off", title: "Login: off"),
+        MenuOption(id: "on", title: "Login: on"),
+    ]
 
-    private var unitOptions: [MenuOption] {
-        [
-            MenuOption(id: "usd", title: "$"),
-            MenuOption(id: "percent", title: "%"),
-        ]
-    }
-
-    private var refreshOptions: [MenuOption] {
-        [
-            MenuOption(id: "1", title: "1 min"),
-            MenuOption(id: "5", title: "5 min"),
-            MenuOption(id: "15", title: "15 min"),
-            MenuOption(id: "30", title: "30 min"),
-        ]
-    }
-
-    private var appearanceOptions: [MenuOption] {
-        [
-            MenuOption(id: "system", title: "System"),
-            MenuOption(id: "light", title: "Light"),
-            MenuOption(id: "dark", title: "Dark"),
-        ]
-    }
-
-    private var alertOptions: [MenuOption] {
-        [
-            MenuOption(id: "off", title: "Alerts: off"),
-            MenuOption(id: "on", title: "Alerts: on"),
-        ]
-    }
-
-    private var loginOptions: [MenuOption] {
-        [
-            MenuOption(id: "off", title: "Login: off"),
-            MenuOption(id: "on", title: "Login: on"),
-        ]
-    }
-
-    private func label(for value: String, in options: [MenuOption]) -> String {
+    static func label(for value: String, in options: [MenuOption]) -> String {
         options.first { $0.id == value }?.title ?? value
     }
+}
 
-    private func menuControl(
-        _ title: String,
-        value: String,
-        options: [MenuOption],
-        select: @escaping (String) -> Void
-    ) -> some View {
+private struct PaletteMenu: View {
+    let title: String
+    let value: String
+    let options: [MenuOption]
+    let palette: Palette
+    let select: (String) -> Void
+
+    var body: some View {
         HStack(spacing: 4) {
             Text(value)
                 .font(.caption)
@@ -861,6 +746,205 @@ struct UsageMenuView: View {
         }
         .fixedSize()
         .help(title)
+    }
+}
+
+struct SettingsPopover: View {
+    @ObservedObject var store: UsageStore
+    @AppStorage(MenuBarSetting.periodKey) private var menuBarPeriod = "7d"
+    @AppStorage(MenuBarSetting.unitKey) private var menuBarUnit = "usd"
+    @AppStorage("refreshMinutes") private var refreshMinutes = 5
+    @AppStorage("appearance") private var appearance = "system"
+    @Environment(\.colorScheme) private var systemScheme
+
+    private var palette: Palette {
+        Palette.resolved(appearance: appearance, systemScheme: systemScheme)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Settings")
+                .font(.headline)
+                .foregroundStyle(palette.text)
+
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle("Menu bar")
+                row("Period") {
+                    PaletteMenu(
+                        title: "Menu bar period",
+                        value: MenuOptions.label(for: menuBarPeriod, in: MenuOptions.period),
+                        options: MenuOptions.period,
+                        palette: palette
+                    ) { menuBarPeriod = $0 }
+                }
+                row("Unit") {
+                    PaletteMenu(
+                        title: "Menu bar unit",
+                        value: MenuOptions.label(for: menuBarUnit, in: MenuOptions.unit),
+                        options: MenuOptions.unit,
+                        palette: palette
+                    ) { menuBarUnit = $0 }
+                }
+                row("Refresh") {
+                    PaletteMenu(
+                        title: "Refresh interval",
+                        value: MenuOptions.label(for: "\(refreshMinutes)", in: MenuOptions.refresh),
+                        options: MenuOptions.refresh,
+                        palette: palette
+                    ) { refreshMinutes = Int($0) ?? 5 }
+                }
+                if menuBarUnit == "percent" {
+                    Text("Percent uses a matching Console budget when defined; otherwise the Go 5-hour, weekly, or monthly window.")
+                        .font(.caption2)
+                        .foregroundStyle(palette.faint)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            palette.separator()
+
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle("Appearance")
+                row("Theme") {
+                    PaletteMenu(
+                        title: "Appearance",
+                        value: MenuOptions.label(for: appearance, in: MenuOptions.appearance),
+                        options: MenuOptions.appearance,
+                        palette: palette
+                    ) { appearance = $0 }
+                }
+            }
+
+            palette.separator()
+
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle("Notifications & startup")
+                row("Allowance alerts") {
+                    PaletteMenu(
+                        title: "Allowance alerts",
+                        value: MenuOptions.label(for: store.alertsEnabled ? "on" : "off", in: MenuOptions.alerts),
+                        options: MenuOptions.alerts,
+                        palette: palette
+                    ) { choice in
+                        Task { await store.setAlertsEnabled(choice == "on") }
+                    }
+                }
+                if let notice = store.alertNotice {
+                    noticeText(notice, tint: palette.warning)
+                }
+                row("Launch at login") {
+                    PaletteMenu(
+                        title: "Launch at login",
+                        value: MenuOptions.label(for: store.launchAtLogin ? "on" : "off", in: MenuOptions.login),
+                        options: MenuOptions.login,
+                        palette: palette
+                    ) { choice in
+                        store.setLaunchAtLogin(choice == "on")
+                    }
+                }
+                if let notice = store.loginNotice {
+                    noticeText(notice, tint: palette.warning)
+                }
+            }
+
+            palette.separator()
+
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle("Updates")
+                if let update = store.availableUpdate {
+                    Button { store.openUpdate() } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.down.circle.fill")
+                            Text("Update available · \(update.tagName)")
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.accent)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Open the release page")
+                } else {
+                    HStack(spacing: 8) {
+                        Button {
+                            Task { await store.checkForUpdatesManually() }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                                    .font(.system(size: 9, weight: .semibold))
+                                Text(store.updateCheckState == .checking ? "Checking for updates…" : "Check for updates")
+                                    .font(.caption)
+                            }
+                            .foregroundStyle(palette.text)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(palette.raised)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .strokeBorder(palette.border, lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(store.updateCheckState == .checking)
+                        .help("Check GitHub Releases for a newer version")
+
+                        if store.updateCheckState == .upToDate {
+                            Text("Up to date")
+                                .font(.caption2)
+                                .foregroundStyle(palette.faint)
+                        } else if store.updateCheckState == .failed {
+                            Text("Check failed")
+                                .font(.caption2)
+                                .foregroundStyle(palette.warning)
+                        }
+                    }
+                }
+                Text("OpenCode Usage \(UpdateChecker.currentVersion())")
+                    .font(.caption2)
+                    .foregroundStyle(palette.faint)
+            }
+        }
+        .padding(16)
+        .frame(width: 280)
+        .background(palette.background)
+        .tint(palette.accent)
+        .preferredColorScheme(colorScheme)
+    }
+
+    private var colorScheme: ColorScheme? {
+        switch appearance {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil
+        }
+    }
+
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(palette.muted)
+    }
+
+    private func row<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(palette.text)
+            Spacer()
+            content()
+        }
+    }
+
+    private func noticeText(_ text: String, tint: Color) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(tint)
+            Text(text)
+                .font(.caption2)
+                .foregroundStyle(palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

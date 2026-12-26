@@ -46,6 +46,7 @@ final class UsageStore: ObservableObject {
     @Published private(set) var availableUpdate: AvailableUpdate?
     @Published private(set) var updateCheckState: UpdateCheckState = .idle
     @Published var hoveredChartDate: Date?
+    @Published var showSettings = false
     /// Preview stores render fixed data (used for documentation screenshots)
     /// and never hit the network or the local OpenCode service.
     let isPreview: Bool
