@@ -279,6 +279,157 @@ final class OpenCodeUsageTests: XCTestCase {
         XCTAssertEqual(result.notified, existing)
     }
 
+    // MARK: - Menu bar selection
+
+    func testMenuBarMoneyAndGoPercent() {
+        let workspace = Workspace(id: "org_test", name: "Test", usageURL: nil)
+        let go = GoLimits(
+            rolling: GoMeter(percent: 4, limited: false, resetsAt: 100),
+            weekly: GoMeter(percent: 22, limited: false, resetsAt: 200),
+            monthly: GoMeter(percent: 52, limited: false, resetsAt: 300)
+        )
+        let rows = [
+            row(day: Snapshot.utcDay(offset: 0), model: "a", requests: 1, cost: 0.10),
+            row(day: Snapshot.utcDay(offset: -3), model: "a", requests: 2, cost: 0.20),
+            row(day: Snapshot.utcDay(offset: -10), model: "a", requests: 4, cost: 0.30)
+        ]
+        let snapshot = Snapshot(
+            workspace: workspace,
+            account: nil,
+            limits: Limits(workspace: workspace, go: go, budgets: []),
+            rows: rows,
+            usageError: nil,
+            fetchedAt: Date()
+        )
+
+        XCTAssertEqual(MenuBarValue.text(snapshot: snapshot, isLoading: false, period: "today", unit: "usd"), "$0.100")
+        XCTAssertEqual(MenuBarValue.text(snapshot: snapshot, isLoading: false, period: "7d", unit: "usd"), "$0.300")
+        XCTAssertEqual(MenuBarValue.text(snapshot: snapshot, isLoading: false, period: "30d", unit: "usd"), "$0.600")
+
+        XCTAssertEqual(MenuBarValue.text(snapshot: snapshot, isLoading: false, period: "today", unit: "percent"), "4%")
+        XCTAssertEqual(MenuBarValue.text(snapshot: snapshot, isLoading: false, period: "7d", unit: "percent"), "22%")
+        XCTAssertEqual(MenuBarValue.text(snapshot: snapshot, isLoading: false, period: "30d", unit: "percent"), "52%")
+
+        XCTAssertEqual(MenuBarValue.ringProgress(snapshot: snapshot, period: "today"), 0.04)
+        XCTAssertEqual(MenuBarValue.ringProgress(snapshot: snapshot, period: "7d"), 0.22)
+        XCTAssertEqual(MenuBarValue.ringProgress(snapshot: snapshot, period: "30d"), 0.52)
+    }
+
+    func testBudgetsTakePrecedenceAndFallBackToGo() {
+        let workspace = Workspace(id: "org_test", name: "Test", usageURL: nil)
+        let go = GoLimits(
+            rolling: GoMeter(percent: 4, limited: false, resetsAt: 100),
+            weekly: GoMeter(percent: 22, limited: false, resetsAt: 200),
+            monthly: GoMeter(percent: 52, limited: false, resetsAt: 300)
+        )
+        let budgets = [
+            Budget(id: "daily-limit", limit: 10, spent: 2, resetsAt: nil),
+            Budget(id: "Weekly Budget", limit: 40, spent: 10, resetsAt: nil),
+            Budget(id: "monthly", limit: 50, spent: 30, resetsAt: nil),
+            Budget(id: "monthly-extra", limit: 100, spent: 99, resetsAt: nil)
+        ]
+        let snapshot = Snapshot(
+            workspace: workspace,
+            account: nil,
+            limits: Limits(workspace: workspace, go: go, budgets: budgets),
+            rows: [],
+            usageError: nil,
+            fetchedAt: Date()
+        )
+
+        XCTAssertEqual(MenuBarValue.percent(snapshot: snapshot, period: "today"), 20)
+        XCTAssertEqual(MenuBarValue.percent(snapshot: snapshot, period: "7d"), 25)
+        XCTAssertEqual(MenuBarValue.percent(snapshot: snapshot, period: "30d"), 60)
+        XCTAssertEqual(MenuBarValue.text(snapshot: snapshot, isLoading: false, period: "30d", unit: "percent"), "60%")
+        XCTAssertEqual(MenuBarValue.ringProgress(snapshot: snapshot, period: "30d"), 0.60)
+    }
+
+    func testPercentFallsBackWhenNoMatchingBudgetOrMissingLimits() {
+        let workspace = Workspace(id: "org_test", name: "Test", usageURL: nil)
+        let go = GoLimits(
+            rolling: GoMeter(percent: 4, limited: false, resetsAt: 100),
+            weekly: GoMeter(percent: 22, limited: false, resetsAt: 200),
+            monthly: GoMeter(percent: 52, limited: false, resetsAt: 300)
+        )
+        let onlyMonthlyBudget = [
+            Budget(id: "monthly", limit: 50, spent: 25, resetsAt: 300)
+        ]
+        let withPartialBudget = Snapshot(
+            workspace: workspace,
+            account: nil,
+            limits: Limits(workspace: workspace, go: go, budgets: onlyMonthlyBudget),
+            rows: [],
+            usageError: nil,
+            fetchedAt: Date()
+        )
+        XCTAssertEqual(MenuBarValue.percent(snapshot: withPartialBudget, period: "today"), 4)
+        XCTAssertEqual(MenuBarValue.percent(snapshot: withPartialBudget, period: "7d"), 22)
+        XCTAssertEqual(MenuBarValue.percent(snapshot: withPartialBudget, period: "30d"), 50)
+
+        let zeroLimitBudget = Snapshot(
+            workspace: workspace,
+            account: nil,
+            limits: Limits(workspace: workspace, go: go, budgets: [Budget(id: "monthly", limit: 0, spent: 10, resetsAt: nil)]),
+            rows: [],
+            usageError: nil,
+            fetchedAt: Date()
+        )
+        XCTAssertEqual(MenuBarValue.percent(snapshot: zeroLimitBudget, period: "30d"), 52)
+
+        let noLimits = Snapshot(
+            workspace: workspace,
+            account: nil,
+            limits: nil,
+            rows: [],
+            usageError: nil,
+            fetchedAt: Date()
+        )
+        XCTAssertEqual(MenuBarValue.text(snapshot: noLimits, isLoading: false, period: "30d", unit: "percent"), "—")
+        XCTAssertNil(MenuBarValue.ringProgress(snapshot: noLimits, period: "30d"))
+    }
+
+    func testMenuBarPlaceholdersAndUsageErrors() {
+        XCTAssertEqual(MenuBarValue.text(snapshot: nil, isLoading: true, period: "7d", unit: "usd"), "…")
+        XCTAssertEqual(MenuBarValue.text(snapshot: nil, isLoading: false, period: "7d", unit: "usd"), "OpenCode")
+
+        let workspace = Workspace(id: "org_test", name: "Acme", usageURL: nil)
+        let errored = Snapshot(
+            workspace: workspace,
+            account: nil,
+            limits: nil,
+            rows: [],
+            usageError: "offline",
+            fetchedAt: Date()
+        )
+        XCTAssertEqual(MenuBarValue.text(snapshot: errored, isLoading: false, period: "7d", unit: "usd"), "Acme")
+        XCTAssertEqual(MenuBarValue.text(snapshot: errored, isLoading: false, period: "30d", unit: "percent"), "Acme")
+
+        let unnamed = Snapshot(
+            workspace: Workspace(id: "org_test", name: nil, usageURL: nil),
+            account: nil,
+            limits: nil,
+            rows: [],
+            usageError: "offline",
+            fetchedAt: Date()
+        )
+        XCTAssertEqual(MenuBarValue.text(snapshot: unnamed, isLoading: false, period: "7d", unit: "usd"), "OpenCode")
+    }
+
+    // MARK: - Credential expiry
+
+    func testCredentialExpiry() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let expired = Credential(token: "t", metadata: [:], expiresAt: now.addingTimeInterval(-1))
+        let valid = Credential(token: "t", metadata: [:], expiresAt: now.addingTimeInterval(60))
+        let unknown = Credential(token: "t", metadata: [:])
+
+        XCTAssertTrue(expired.isExpired(at: now))
+        XCTAssertFalse(valid.isExpired(at: now))
+        XCTAssertFalse(unknown.isExpired(at: now))
+        XCTAssertTrue(expired.isExpired(at: now.addingTimeInterval(1)))
+        XCTAssertFalse(valid.isExpired(at: now.addingTimeInterval(59)))
+    }
+
     // MARK: - Version & persistence
 
     func testVersionComparison() {

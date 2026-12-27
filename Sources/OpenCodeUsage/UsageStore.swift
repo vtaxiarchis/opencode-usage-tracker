@@ -105,7 +105,20 @@ final class UsageStore: ObservableObject {
 
         do {
             let next = try await OpenCodeClient.loadSnapshot(range: "30d")
-            snapshot = next
+            if next.usageError != nil, next.rows.isEmpty, let cached = snapshot, !cached.rows.isEmpty {
+                // Keep showing the last known usage rows when an auth/network
+                // error prevents fetching fresh usage.
+                snapshot = Snapshot(
+                    workspace: next.workspace,
+                    account: next.account ?? cached.account,
+                    limits: next.limits ?? cached.limits,
+                    rows: cached.rows,
+                    usageError: next.usageError,
+                    fetchedAt: cached.fetchedAt
+                )
+            } else {
+                snapshot = next
+            }
             error = next.usageError
             if next.usageError == nil {
                 SnapshotCache.save(next)
@@ -335,75 +348,11 @@ final class UsageStore: ObservableObject {
     }
 
     func menuBarText(period: String, unit: String) -> String {
-        guard let snapshot else {
-            return isLoading ? "…" : "OpenCode"
-        }
-
-        if snapshot.usageError != nil {
-            return snapshot.workspace.name ?? "OpenCode"
-        }
-
-        if unit == "percent" {
-            guard let percent = percentValue(period: period, in: snapshot) else { return "—" }
-            return "\(Int(percent.rounded()))%"
-        }
-
-        switch period {
-        case "today":
-            return Format.usd(snapshot.today.cost)
-        case "30d":
-            return Format.usd(snapshot.last30.cost)
-        default:
-            return Format.usd(snapshot.last7.cost)
-        }
+        MenuBarValue.text(snapshot: snapshot, isLoading: isLoading, period: period, unit: unit)
     }
 
-    /// Fraction of the allowance or budget for the menu bar gauge, using the
-    /// same value as the percentage text.
     func menuBarRing(period: String) -> Double? {
-        guard let snapshot, let percent = percentValue(period: period, in: snapshot) else { return nil }
-        return percent / 100
-    }
-
-    /// A Console budget matching the selected period takes precedence over the
-    /// Go allowance when one is defined.
-    private func percentValue(period: String, in snapshot: Snapshot) -> Double? {
-        if let budget = budget(for: period, in: snapshot) {
-            return budget.percent
-        }
-        return goMeter(period: period, in: snapshot)?.percent
-    }
-
-    private func budget(for period: String, in snapshot: Snapshot) -> Budget? {
-        guard let budgets = snapshot.limits?.budgets else { return nil }
-        let tokens: [String]
-        switch period {
-        case "today":
-            tokens = ["day", "daily", "today"]
-        case "7d":
-            tokens = ["week", "weekly"]
-        default:
-            tokens = ["month", "monthly"]
-        }
-        return budgets.first { budget in
-            let id = budget.id.lowercased()
-            return budget.limit > 0 && tokens.contains { id.contains($0) }
-        }
-    }
-
-    /// The Go allowance window that matches the selected spend period. Go
-    /// exposes a rolling 5-hour window rather than a daily one, so daily maps
-    /// to that window.
-    private func goMeter(period: String, in snapshot: Snapshot) -> GoMeter? {
-        guard let go = snapshot.limits?.go else { return nil }
-        switch period {
-        case "today":
-            return go.rolling
-        case "7d":
-            return go.weekly
-        default:
-            return go.monthly
-        }
+        MenuBarValue.ringProgress(snapshot: snapshot, period: period)
     }
 
     private func consoleURL(for snapshot: Snapshot) -> URL {
