@@ -5,6 +5,7 @@ import OpenCodeUsageCore
 enum AlertSetting {
     static let enabledKey = "allowanceAlerts"
     static let notifiedKey = "allowanceAlertsNotified"
+    static let thresholdsKey = "alertThresholds"
 }
 
 /// Thin wrapper around UserNotifications. System notifications need a real app

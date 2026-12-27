@@ -43,6 +43,7 @@ final class UsageStore: ObservableObject {
     @Published private(set) var alertNotice: String?
     @Published private(set) var updateNotificationsEnabled = false
     @Published private(set) var updateNotificationNotice: String?
+    @Published var alertThresholdsDraft = "80, 90, 100"
     @Published private(set) var launchAtLogin = false
     @Published private(set) var loginNotice: String?
     @Published private(set) var availableUpdate: AvailableUpdate?
@@ -50,6 +51,7 @@ final class UsageStore: ObservableObject {
     @Published private(set) var homebrewInstalled = false
     @Published private(set) var homebrewUpgradeState: HomebrewUpgradeState = .idle
     @Published var hoveredChartDate: Date?
+    @Published var hoveredChartLocation: CGPoint?
     @Published var showSettings = false
     /// Preview stores render fixed data (used for documentation screenshots)
     /// and never hit the network or the local OpenCode service.
@@ -62,6 +64,12 @@ final class UsageStore: ObservableObject {
         snapshot = preview ?? SnapshotCache.load()
         isPreview = preview != nil
         alertsEnabled = preview == nil && UserDefaults.standard.bool(forKey: AlertSetting.enabledKey)
+        if preview == nil {
+            let saved = UserDefaults.standard.string(forKey: AlertSetting.thresholdsKey)
+            let parsed = AllowanceAlerts.parseThresholds(saved)
+            let thresholds = parsed.isEmpty ? AllowanceAlerts.defaultThresholds : parsed
+            alertThresholdsDraft = thresholds.map(String.init).joined(separator: ", ")
+        }
         updateNotificationsEnabled = preview == nil
             && UserDefaults.standard.bool(forKey: UpdateSetting.notificationKey)
         if preview == nil {
@@ -75,6 +83,10 @@ final class UsageStore: ObservableObject {
                 break
             }
         }
+    }
+
+    var settingsNeedAttention: Bool {
+        alertNotice != nil || loginNotice != nil || updateNotificationNotice != nil
     }
 
     func start() {
@@ -318,6 +330,22 @@ final class UsageStore: ObservableObject {
         }
     }
 
+    /// Parses and stores the edited threshold list (falling back to 80/90/100
+    /// when nothing valid is entered).
+    func applyAlertThresholds() {
+        guard !isPreview else { return }
+        let parsed = AllowanceAlerts.parseThresholds(alertThresholdsDraft)
+        let thresholds = parsed.isEmpty ? AllowanceAlerts.defaultThresholds : parsed
+        alertThresholdsDraft = thresholds.map(String.init).joined(separator: ", ")
+        UserDefaults.standard.set(alertThresholdsDraft, forKey: AlertSetting.thresholdsKey)
+    }
+
+    private func storedAlertThresholds() -> [Int] {
+        let raw = UserDefaults.standard.string(forKey: AlertSetting.thresholdsKey)
+        let parsed = AllowanceAlerts.parseThresholds(raw)
+        return parsed.isEmpty ? AllowanceAlerts.defaultThresholds : parsed
+    }
+
     /// Checks the snapshot for newly crossed Go thresholds and reached budgets,
     /// persists the notified state, and posts one notification per event.
     private func deliverAlertsIfNeeded(for snapshot: Snapshot) async {
@@ -326,7 +354,11 @@ final class UsageStore: ObservableObject {
 
         let defaults = UserDefaults.standard
         let stored = Set(defaults.stringArray(forKey: AlertSetting.notifiedKey) ?? [])
-        let outcome = AllowanceAlerts.evaluate(snapshot: snapshot, notified: stored)
+        let outcome = AllowanceAlerts.evaluate(
+            snapshot: snapshot,
+            notified: stored,
+            thresholds: storedAlertThresholds()
+        )
         guard outcome.notified != stored else { return }
 
         defaults.set(outcome.notified.sorted(), forKey: AlertSetting.notifiedKey)

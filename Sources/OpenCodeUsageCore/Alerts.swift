@@ -15,18 +15,34 @@ public struct UsageAlert: Equatable {
 }
 
 public enum AllowanceAlerts {
-    /// Go allowance thresholds, in ascending order.
-    public static let thresholds = [80, 90, 100]
+    /// Default Go allowance thresholds, in ascending order.
+    public static let defaultThresholds = [80, 90, 100]
+    public static let thresholds = defaultThresholds
+
+    /// Parses a comma/space separated list of percentages (1–100), accepting
+    /// optional `%` suffixes. Returns sorted, unique values.
+    public static func parseThresholds(_ raw: String?) -> [Int] {
+        guard let raw else { return [] }
+        let separators = CharacterSet(charactersIn: ",; \t\n")
+        let values = raw
+            .components(separatedBy: separators)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "%", with: "") }
+            .compactMap { Int($0) }
+            .filter { (1...100).contains($0) }
+        return Array(Set(values)).sorted()
+    }
 
     /// Returns alerts newly crossed in `snapshot` and the updated set of
     /// already-notified keys. A jump past several thresholds produces a single
     /// alert for the highest one, and each window re-arms when it resets.
     public static func evaluate(
         snapshot: Snapshot,
-        notified: Set<String>
+        notified: Set<String>,
+        thresholds: [Int] = AllowanceAlerts.defaultThresholds
     ) -> (alerts: [UsageAlert], notified: Set<String>) {
         var state = notified
         var alerts: [UsageAlert] = []
+        let activeThresholds = Array(Set(thresholds.filter { (1...100).contains($0) })).sorted()
 
         guard let limits = snapshot.limits else {
             return (alerts, state)
@@ -44,7 +60,7 @@ public enum AllowanceAlerts {
                 let prefix = "go:\(window.id):\(resetIdentifier(window.meter.resetsAt)):"
                 goPrefixes.append(prefix)
 
-                let pending = thresholds.filter { threshold in
+                let pending = activeThresholds.filter { threshold in
                     window.meter.percent >= Double(threshold) && !state.contains(prefix + "\(threshold)")
                 }
                 guard let highest = pending.last else { continue }
