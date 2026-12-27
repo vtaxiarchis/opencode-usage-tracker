@@ -60,13 +60,13 @@ The macOS app is optional.
 - **Budgets**, when the workspace has them.
 - **Today / 7 days / 30 days** — spend, requests, and tokens.
 - **Daily spend chart** — 14 or 30 days stacked by model, with a legend and a
-  hover tooltip showing that day's per-model and total cost.
+  hover tooltip that follows the cursor and shows that day's per-model and total cost.
 - **Top models by cost** over the last 30 days.
 - **Instant open** — the last successful snapshot is cached locally, so the
   menu bar and panel render immediately while a refresh runs in the background.
 - **Allowance alerts** — optional macOS notifications when any Go window
-  crosses 80%, 90%, or 100%, and when a Console budget is reached. Clicking an
-  alert opens the Console.
+  crosses configurable thresholds (default 80%, 90%, 100%), and when a Console
+  budget is reached. Clicking an alert opens the Console.
 - **Launch at login** — a `Login: on/off` toggle in the Settings popover, backed by `SMAppService`.
 - **Update check** — silently compares the app version with the latest GitHub
   release once a day, with a **Check for updates** action in Settings. Shows
@@ -160,9 +160,10 @@ So `Monthly · $` shows the 30-day spend (for example `$12.34`), while
 `Monthly · %` shows the monthly allowance (for example `48%`). When the
 workspace defines a Console budget whose id matches the period (`daily`,
 `weekly`, or `monthly`, or contains `day`/`week`/`month`), `%` uses
-`spent / limit`; otherwise it falls back to the Go allowance (5-hour window for
-Daily, weekly and monthly windows for the others). Percentages show `—` when
-neither is available.
+`spent / limit`. Budgets with arbitrary ids are matched by how far away
+`resetsAt` is (≤36h daily, ≤8d weekly, ≤32d monthly). Otherwise `%` falls back
+to the Go allowance (5-hour window for Daily, weekly and monthly windows for the
+others). Percentages show `—` when neither is available.
 
 In `%` mode the menu bar icon is the OpenCode mark with its inner square filled
 from the bottom up to the same percentage. In `$` mode the mark is shown as an
@@ -170,8 +171,9 @@ outline, so the number is not paired with a gauge.
 
 The gear button in the header opens a compact **Settings** popover with the
 menu bar period, unit, and refresh interval (1, 5, 15, or 30 minutes), the
-appearance (System, Light, or Dark), **Alerts: on/off**, **Login: on/off** for
-launch at login, and the update check (current version, **Update
+appearance (System, Light, or Dark), **Alerts: on/off** with a configurable
+**Alert thresholds** field (comma-separated percentages 1–100), **Login:
+on/off** for launch at login, and the update check (current version, **Update
 notifications: Notify off/on**, **Check for updates** with
 **Up to date**/failure feedback, or an **Update available** link opening the
 release page). **Update notifications** is a separate opt-in from **Allowance
@@ -183,8 +185,10 @@ section also offers **Upgrade via Homebrew**, which runs
 Usage** to switch to the upgraded bundle (with progress and failure details in
 the popover). The panel footer stays slim: last refresh time, **Open Console**,
 and **Quit**. While an update is pending, the menu bar item also shows a small
-dot, and the daily check posts one notification when **Update notifications** is
-on and permission is granted. The controls draw their own labels in the panel
+dot — clicking the dot opens the release page directly — and the daily check
+posts one notification when **Update notifications** is on and permission is
+granted. A small warning dot appears on the gear button when an alert or login
+setting needs attention. The controls draw their own labels in the panel
 palette, so they stay readable even when the panel mode differs from the menu
 bar mode.
 
@@ -200,7 +204,7 @@ Click the menu bar item to see:
 - **Budgets**, when the workspace has them.
 - **Today / 7 days / 30 days** — spend, requests, and tokens.
 - **Daily spend chart** — 14 or 30 days stacked by model, with a legend and a
-  hover tooltip showing per-model costs for the hovered day.
+  cursor-following hover tooltip showing per-model costs for the hovered day.
 - **Top models by cost** over the last 30 days.
 
 The panel opens immediately from the cached snapshot; a background refresh
@@ -234,8 +238,9 @@ The screenshots above are rendered by the app itself from fictional demo data:
 
 Allowance alerts are macOS notifications that fire after each refresh when:
 
-- A Go allowance window (5-hour, weekly, or monthly) crosses **80%**, **90%**,
-  or **100%**.
+- A Go allowance window (5-hour, weekly, or monthly) crosses one of your
+  configured thresholds (default **80%**, **90%**, **100%**; edit **Alert
+  thresholds** in Settings and press Return or the check button to apply).
 - A Console budget is reached (`spent >= limit`).
 
 They are **off by default**. Turn them on with **Alerts: on** in the Settings

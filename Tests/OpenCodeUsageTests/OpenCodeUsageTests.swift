@@ -415,6 +415,67 @@ final class OpenCodeUsageTests: XCTestCase {
         XCTAssertEqual(MenuBarValue.text(snapshot: unnamed, isLoading: false, period: "7d", unit: "usd"), "OpenCode")
     }
 
+    func testBudgetPeriodInferredFromResetTime() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func ms(_ interval: TimeInterval) -> Double { (now.timeIntervalSince1970 + interval) * 1000 }
+        let budgets = [
+            Budget(id: "groceries", limit: 10, spent: 5, resetsAt: ms(12 * 3600)),
+            Budget(id: "travel", limit: 100, spent: 20, resetsAt: ms(3 * 86_400)),
+            Budget(id: "rent", limit: 1000, spent: 200, resetsAt: ms(20 * 86_400)),
+            Budget(id: "custom-zero", limit: 10, spent: 5, resetsAt: ms(2 * 3600)),
+            Budget(id: "no-reset", limit: 10, spent: 5, resetsAt: nil),
+            Budget(id: "expired", limit: 10, spent: 5, resetsAt: ms(-3600))
+        ]
+
+        XCTAssertEqual(MenuBarValue.matchingBudget(period: "today", in: budgets, now: now)?.id, "groceries")
+        XCTAssertEqual(MenuBarValue.matchingBudget(period: "7d", in: budgets, now: now)?.id, "travel")
+        XCTAssertEqual(MenuBarValue.matchingBudget(period: "30d", in: budgets, now: now)?.id, "rent")
+
+        let zeroLimit = [Budget(id: "groceries", limit: 0, spent: 5, resetsAt: ms(12 * 3600))]
+        XCTAssertNil(MenuBarValue.matchingBudget(period: "today", in: zeroLimit, now: now))
+
+        let unknown = [
+            Budget(id: "no-reset", limit: 10, spent: 5, resetsAt: nil),
+            Budget(id: "expired", limit: 10, spent: 5, resetsAt: ms(-3600))
+        ]
+        XCTAssertNil(MenuBarValue.matchingBudget(period: "today", in: unknown, now: now))
+    }
+
+    func testNamedBudgetIdTakesPrecedenceOverResetTime() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let soonReset = (now.timeIntervalSince1970 + 2 * 3600) * 1000
+        let budgets = [
+            Budget(id: "monthly", limit: 50, spent: 25, resetsAt: soonReset)
+        ]
+        XCTAssertEqual(MenuBarValue.matchingBudget(period: "30d", in: budgets, now: now)?.id, "monthly")
+        XCTAssertNil(MenuBarValue.matchingBudget(period: "today", in: budgets, now: now), "a named monthly budget does not become a daily budget from resetsAt")
+    }
+
+    func testCustomAlertThresholds() {
+        XCTAssertEqual(AllowanceAlerts.parseThresholds(" 90%, 50, 90, 0, 150, abc "), [50, 90])
+        XCTAssertEqual(AllowanceAlerts.parseThresholds("80 95;100"), [80, 95, 100])
+        XCTAssertEqual(AllowanceAlerts.parseThresholds(""), [])
+        XCTAssertEqual(AllowanceAlerts.parseThresholds(nil), [])
+
+        let workspace = Workspace(id: "org_test", name: "Test", usageURL: nil)
+        let go = GoLimits(
+            rolling: GoMeter(percent: 55, limited: false, resetsAt: 100),
+            weekly: GoMeter(percent: 60, limited: false, resetsAt: 1000),
+            monthly: GoMeter(percent: 0, limited: false, resetsAt: 500)
+        )
+        let snapshot = Snapshot(
+            workspace: workspace,
+            account: nil,
+            limits: Limits(workspace: workspace, go: go, budgets: []),
+            rows: [],
+            usageError: nil,
+            fetchedAt: Date()
+        )
+        let result = AllowanceAlerts.evaluate(snapshot: snapshot, notified: [], thresholds: [50, 75])
+        XCTAssertEqual(result.alerts.count, 2)
+        XCTAssertTrue(result.alerts.allSatisfy { $0.key.hasSuffix(":50") })
+    }
+
     // MARK: - Credential expiry
 
     func testCredentialExpiry() {

@@ -73,7 +73,12 @@ if CommandLine.arguments.contains("--selftest") {
     )
     exit(0)
 } else {
-    OpenCodeUsageApp.main()
+    MainActor.assumeIsolated {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.run()
+    }
 }
 
 enum SelfTest {

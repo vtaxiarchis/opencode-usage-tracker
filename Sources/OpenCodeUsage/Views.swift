@@ -3,30 +3,6 @@ import Charts
 import SwiftUI
 import OpenCodeUsageCore
 
-struct MenuBarLabel: View {
-    @ObservedObject var store: UsageStore
-    @AppStorage(MenuBarSetting.periodKey) private var period = "7d"
-    @AppStorage(MenuBarSetting.unitKey) private var unit = "usd"
-
-    var body: some View {
-        HStack(spacing: 5) {
-            OpenCodeMark(progress: unit == "percent" ? store.menuBarRing(period: period) : nil)
-            // MenuBarExtra drops extra sibling views, so the update dot is part
-            // of the same Text value, just smaller than the metric.
-            readout
-                .monospacedDigit()
-        }
-    }
-
-    private var readout: Text {
-        let value = store.menuBarText(period: period, unit: unit)
-        if store.availableUpdate != nil {
-            return Text(value) + Text(" ●").font(.system(size: 7))
-        }
-        return Text(value)
-    }
-}
-
 /// The OpenCode logo mark, rendered as a template image so the system tints
 /// it like the rest of the menu bar. With a progress value its inner square
 /// fills from the bottom, so the mark doubles as an allowance gauge.
@@ -43,7 +19,7 @@ private struct OpenCodeMark: View {
 }
 
 @MainActor
-private enum OpenCodeIcon {
+enum OpenCodeIcon {
     private static var cache: [String: NSImage] = [:]
 
     /// The favicon's 512pt artwork: a square frame with a cut-out that fills
@@ -180,9 +156,17 @@ struct UsageMenuView: View {
                 } label: {
                     Image(systemName: "gearshape")
                         .foregroundStyle(palette.muted)
+                        .overlay(alignment: .topTrailing) {
+                            if store.settingsNeedAttention {
+                                Circle()
+                                    .fill(palette.warning)
+                                    .frame(width: 6, height: 6)
+                                    .offset(x: 3, y: -2)
+                            }
+                        }
                 }
                 .buttonStyle(.borderless)
-                .help("Settings")
+                .help(store.settingsNeedAttention ? "Settings — attention needed" : "Settings")
                 .popover(isPresented: $store.showSettings, arrowEdge: .bottom) {
                     SettingsPopover(store: store)
                 }
@@ -394,6 +378,7 @@ struct UsageMenuView: View {
                                     }
                                     guard let plotFrame else {
                                         store.hoveredChartDate = nil
+                                        store.hoveredChartLocation = nil
                                         return
                                     }
                                     let x = location.x - geometry[plotFrame].origin.x
@@ -401,22 +386,38 @@ struct UsageMenuView: View {
                                         store.hoveredChartDate = Self.dayFormatter.date(
                                             from: Self.dayFormatter.string(from: date)
                                         )
+                                        store.hoveredChartLocation = location
                                     } else {
                                         store.hoveredChartDate = nil
+                                        store.hoveredChartLocation = nil
                                     }
                                 case .ended:
                                     store.hoveredChartDate = nil
+                                    store.hoveredChartLocation = nil
                                 }
                             }
                     }
                 }
-                .overlay(alignment: .topTrailing) {
-                    if let hoveredDate = store.hoveredChartDate, let details = hoverDetails(for: hoveredDate, in: series) {
-                        hoverCard(details, models: series.models)
+                .overlay(alignment: .topLeading) {
+                    GeometryReader { geometry in
+                        if let location = store.hoveredChartLocation,
+                           let hoveredDate = store.hoveredChartDate,
+                           let details = hoverDetails(for: hoveredDate, in: series) {
+                            let cardWidth: CGFloat = 158
+                            let pad: CGFloat = 4
+                            let x = location.x + 12 + cardWidth + pad <= geometry.size.width
+                                ? location.x + 12
+                                : max(pad, location.x - cardWidth - 12)
+                            let y = min(max(pad, location.y - 24), max(pad, geometry.size.height - 40))
+                            hoverCard(details, models: series.models)
+                                .offset(x: x, y: y)
+                        }
                     }
+                    .allowsHitTesting(false)
                 }
                 .onChange(of: chartRangeDays) { _ in
                     store.hoveredChartDate = nil
+                    store.hoveredChartLocation = nil
                 }
 
                 chartLegend(series.models)
@@ -441,6 +442,7 @@ struct UsageMenuView: View {
         Button {
             chartRangeDays = days
             store.hoveredChartDate = nil
+            store.hoveredChartLocation = nil
         } label: {
             Text(title)
                 .font(.caption2.weight(selected ? .semibold : .regular))
@@ -836,6 +838,50 @@ struct SettingsPopover: View {
                 if let notice = store.alertNotice {
                     noticeText(notice, tint: palette.warning)
                 }
+                row("Alert thresholds") {
+                    HStack(spacing: 6) {
+                        TextField("80, 90, 100", text: $store.alertThresholdsDraft)
+                            .textFieldStyle(.plain)
+                            .font(.caption)
+                            .foregroundStyle(palette.text)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 84)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(palette.raised)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .strokeBorder(palette.border, lineWidth: 1)
+                            )
+                            .onSubmit { store.applyAlertThresholds() }
+
+                        Button {
+                            store.applyAlertThresholds()
+                        } label: {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(palette.text)
+                                .frame(width: 22, height: 22)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(palette.raised)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .strokeBorder(palette.border, lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .help("Apply alert thresholds")
+                    }
+                }
+                Text("Comma-separated percentages for Go alerts (1–100).")
+                    .font(.caption2)
+                    .foregroundStyle(palette.faint)
+                    .fixedSize(horizontal: false, vertical: true)
                 row("Launch at login") {
                     PaletteMenu(
                         title: "Launch at login",
