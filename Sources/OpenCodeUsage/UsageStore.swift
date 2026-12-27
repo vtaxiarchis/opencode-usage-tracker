@@ -41,6 +41,8 @@ final class UsageStore: ObservableObject {
     @Published private(set) var error: String?
     @Published private(set) var alertsEnabled = false
     @Published private(set) var alertNotice: String?
+    @Published private(set) var updateNotificationsEnabled = false
+    @Published private(set) var updateNotificationNotice: String?
     @Published private(set) var launchAtLogin = false
     @Published private(set) var loginNotice: String?
     @Published private(set) var availableUpdate: AvailableUpdate?
@@ -60,6 +62,8 @@ final class UsageStore: ObservableObject {
         snapshot = preview ?? SnapshotCache.load()
         isPreview = preview != nil
         alertsEnabled = preview == nil && UserDefaults.standard.bool(forKey: AlertSetting.enabledKey)
+        updateNotificationsEnabled = preview == nil
+            && UserDefaults.standard.bool(forKey: UpdateSetting.notificationKey)
         if preview == nil {
             availableUpdate = UpdateChecker.cachedUpdate()
             switch LoginItem.state {
@@ -145,12 +149,12 @@ final class UsageStore: ObservableObject {
         }
     }
 
-    /// One optional notification per newly discovered update version, only if
-    /// the user has already granted notification permission for allowance alerts.
-    private func notifyUpdateIfNeeded(_ update: AvailableUpdate?) async {
-        guard let update else { return }
+    /// One optional notification per newly discovered update version, gated by
+    /// the separate Update notifications preference.
+    private func notifyUpdateIfNeeded(_ update: AvailableUpdate?, force: Bool = false) async {
+        guard updateNotificationsEnabled, let update else { return }
         let defaults = UserDefaults.standard
-        guard defaults.string(forKey: UpdateSetting.notifiedTagKey) != update.tagName else { return }
+        if !force, defaults.string(forKey: UpdateSetting.notifiedTagKey) == update.tagName { return }
         guard await AlertNotifier.isAuthorized() else { return }
         defaults.set(update.tagName, forKey: UpdateSetting.notifiedTagKey)
         let alert = UsageAlert(
@@ -159,6 +163,35 @@ final class UsageStore: ObservableObject {
             body: "Version \(update.tagName) is ready — click to download."
         )
         await AlertNotifier.post(alert, url: update.url)
+    }
+
+    /// Turns update notifications on or off independently of allowance alerts.
+    /// Enabling asks macOS for notification permission if it has not already
+    /// been granted.
+    func setUpdateNotificationsEnabled(_ enabled: Bool) async {
+        guard !isPreview else { return }
+
+        if !enabled {
+            updateNotificationsEnabled = false
+            updateNotificationNotice = nil
+            UserDefaults.standard.set(false, forKey: UpdateSetting.notificationKey)
+            return
+        }
+
+        let granted = await AlertNotifier.requestAuthorization()
+        guard granted else {
+            updateNotificationsEnabled = false
+            updateNotificationNotice = "Notifications are disabled for OpenCode Usage in System Settings."
+            UserDefaults.standard.set(false, forKey: UpdateSetting.notificationKey)
+            return
+        }
+
+        updateNotificationsEnabled = true
+        updateNotificationNotice = nil
+        UserDefaults.standard.set(true, forKey: UpdateSetting.notificationKey)
+        if let update = availableUpdate {
+            await notifyUpdateIfNeeded(update, force: true)
+        }
     }
 
     /// User-initiated check with visible checking, up-to-date, and failure states.
