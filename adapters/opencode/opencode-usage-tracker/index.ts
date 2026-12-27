@@ -1,4 +1,5 @@
 import { Plugin } from "@opencode/plugin"
+import type { Context } from "@opencode/plugin/promise/plugin"
 
 const CONSOLE_API = "https://opencode.ai/console/api/v2"
 const CACHE_TTL_MS = 5 * 60_000
@@ -125,12 +126,12 @@ export default Plugin.define({
   },
 })
 
-async function buildReport(ctx: any, range: Range, refresh: boolean, signal?: AbortSignal): Promise<string> {
+async function buildReport(ctx: Context, range: Range, refresh: boolean, signal?: AbortSignal): Promise<string> {
   const snapshot = await loadSnapshot(ctx, range, refresh, signal)
   return renderReport(snapshot, range)
 }
 
-async function loadSnapshot(ctx: any, range: Range, refresh: boolean, signal?: AbortSignal): Promise<Snapshot> {
+async function loadSnapshot(ctx: Context, range: Range, refresh: boolean, signal?: AbortSignal): Promise<Snapshot> {
   const cached = cache.get(range)
   if (!refresh && cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached
 
@@ -148,7 +149,7 @@ async function loadSnapshot(ctx: any, range: Range, refresh: boolean, signal?: A
   return task
 }
 
-async function fetchSnapshot(ctx: any, range: Range, signal?: AbortSignal): Promise<Snapshot> {
+async function fetchSnapshot(ctx: Context, range: Range, signal?: AbortSignal): Promise<Snapshot> {
   const auth = await resolveAuth(ctx)
   const [me, csv] = await Promise.all([
     getJSON(auth.token, "/me", signal).catch((error) => {
@@ -165,8 +166,8 @@ async function fetchSnapshot(ctx: any, range: Range, signal?: AbortSignal): Prom
   return { fetchedAt: Date.now(), workspace, account, rows }
 }
 
-async function resolveAuth(ctx: any): Promise<Auth> {
-  let connection: any
+async function resolveAuth(ctx: Context): Promise<Auth> {
+  let connection: Awaited<ReturnType<Context["integration"]["connection"]["active"]>>
   try {
     connection = await ctx.integration.connection.active("opencode")
   } catch (error) {

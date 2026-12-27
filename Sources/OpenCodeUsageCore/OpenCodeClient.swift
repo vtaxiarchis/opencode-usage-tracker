@@ -23,16 +23,39 @@ public enum UsageError: LocalizedError {
 public struct Credential {
     public let token: String
     public let metadata: [String: String]
+    public let expiresAt: Date?
+
+    public init(token: String, metadata: [String: String], expiresAt: Date? = nil) {
+        self.token = token
+        self.metadata = metadata
+        self.expiresAt = expiresAt
+    }
+
+    public func isExpired(at date: Date = Date()) -> Bool {
+        guard let expiresAt else { return false }
+        return expiresAt <= date
+    }
 }
 
 public enum OpenCodeClient {
     private static let consoleAPI = URL(string: "https://opencode.ai/console/api/v2")!
 
+    public static let expiredSignInMessage = "Your OpenCode sign-in expired. Open OpenCode to refresh it, or run `opencode auth login` → OpenCode, then reload."
+
     public static func loadSnapshot(range: String = "30d") async throws -> Snapshot {
-        let credential = try? loadCredential()
+        let credential: Credential?
+        var credentialError: String?
+        do {
+            credential = try loadCredential()
+        } catch {
+            credential = nil
+            credentialError = error.localizedDescription
+        }
+
+        let expired = credential?.isExpired() ?? false
 
         async let meResult: MeResponse? = {
-            guard let credential else { return nil }
+            guard let credential, !expired else { return nil }
             return try? await fetchMe(credential.token)
         }()
         async let limitsResult = fetchLimits()
@@ -41,19 +64,38 @@ public enum OpenCodeClient {
         var usageError: String?
 
         if let credential {
-            do {
-                rows = try await fetchUsage(credential.token, range: range)
-            } catch {
-                usageError = error.localizedDescription
+            if expired {
+                usageError = expiredSignInMessage
+            } else {
+                do {
+                    rows = try await fetchUsage(credential.token, range: range)
+                } catch {
+                    if case UsageError.http(401, _) = error {
+                        usageError = expiredSignInMessage
+                    } else {
+                        usageError = error.localizedDescription
+                    }
+                }
             }
         } else {
-            usageError = "No OpenCode account credential was found. Sign in with `opencode auth login` → OpenCode."
+            usageError = credentialError ?? "No OpenCode account credential was found. Sign in with `opencode auth login` → OpenCode."
         }
 
         let me = await meResult
         let limits = await limitsResult
 
-        guard let workspace = limits?.workspace ?? me?.workspace else {
+        // Even without a valid token, cached credential metadata still tells us
+        // which workspace/account the panel belongs to.
+        let metadataWorkspace: Workspace? = credential.flatMap { credential in
+            guard let id = credential.metadata["orgID"], !id.isEmpty else { return nil }
+            return Workspace(
+                id: id,
+                name: credential.metadata["orgName"],
+                usageURL: "https://opencode.ai/console/\(id)/activity/overview"
+            )
+        }
+
+        guard let workspace = limits?.workspace ?? me?.workspace ?? metadataWorkspace else {
             if let usageError {
                 throw UsageError.notSignedIn(usageError)
             }
@@ -110,7 +152,21 @@ public enum OpenCodeClient {
             }
         }
 
-        return Credential(token: access, metadata: metadata)
+        var expiresAt: Date?
+        let rawExpiry: Double?
+        if let ms = object["expires"] as? Double {
+            rawExpiry = ms
+        } else if let text = object["expires"] as? String {
+            rawExpiry = Double(text)
+        } else {
+            rawExpiry = nil
+        }
+        if let rawExpiry, rawExpiry > 0 {
+            let seconds = rawExpiry > 100_000_000_000 ? rawExpiry / 1000 : rawExpiry
+            expiresAt = Date(timeIntervalSince1970: seconds)
+        }
+
+        return Credential(token: access, metadata: metadata, expiresAt: expiresAt)
     }
 
     private static func runSQLite(database: String, sql: String) throws -> String {
@@ -200,7 +256,7 @@ public enum OpenCodeClient {
 
         switch status {
         case 401:
-            return .http(401, "OpenCode rejected the sign-in token. Sign in again with `opencode auth login` → OpenCode.")
+            return .http(401, "OpenCode rejected the sign-in token. Open OpenCode to refresh your sign-in, or run `opencode auth login` → OpenCode, then reload.")
         case 403:
             return .http(403, detail.isEmpty ? "This account cannot read workspace usage. Usage export needs an owner or admin." : detail)
         case 429:

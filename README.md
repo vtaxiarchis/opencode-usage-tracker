@@ -368,7 +368,7 @@ See [SECURITY.md](SECURITY.md) for the vulnerability reporting process.
 ## Troubleshooting
 
 - **"No OpenCode account is connected"** — run `opencode auth login` and choose OpenCode.
-- **HTTP 401** — the sign-in token is no longer valid. Sign in again; the plugin refreshes automatically after that.
+- **HTTP 401 / expired sign-in** — the sign-in token is no longer valid or has expired. Open OpenCode to refresh it (or run `opencode auth login`), then reload. The app checks the credential's expiry before calling the Console API and shows “Your OpenCode sign-in expired. Open OpenCode to refresh it…” while keeping the last cached usage rows visible; the plugin refreshes automatically through OpenCode.
 - **HTTP 403** — the account cannot read workspace usage. You need owner/admin, or an API key with Usage › Read.
 - **Go meters missing** — OpenCode is not running locally, or the service file is not readable.
 - **Menu bar shows the organization name instead of a number** — there was a usage fetch error; open the menu to read the message.
