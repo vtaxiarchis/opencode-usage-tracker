@@ -71,8 +71,8 @@ The macOS app is optional.
 - **Update check** — silently compares the app version with the latest GitHub
   release once a day, with a **Check for updates** action in Settings. Shows
   **Update available** with a link to the release when newer, plus a small dot
-  on the menu bar item and an optional notification (when notifications are
-  allowed).
+  on the menu bar item and an independent **Update notifications** preference
+  with its own notification permission prompt.
 - **Same account** — both pieces reuse the `opencode auth login` credential and
   show the organization it belongs to. No separate API key.
 - **Server plugin** — ask the model for usage or run `/usage` from any session.
@@ -171,17 +171,22 @@ outline, so the number is not paired with a gauge.
 The gear button in the header opens a compact **Settings** popover with the
 menu bar period, unit, and refresh interval (1, 5, 15, or 30 minutes), the
 appearance (System, Light, or Dark), **Alerts: on/off**, **Login: on/off** for
-launch at login, and the update check (current version, **Check for updates**
-with **Up to date**/failure feedback, or an **Update available** link opening
-the release page). If the app was installed with Homebrew Cask, the update
+launch at login, and the update check (current version, **Update
+notifications: Notify off/on**, **Check for updates** with
+**Up to date**/failure feedback, or an **Update available** link opening the
+release page). **Update notifications** is a separate opt-in from **Allowance
+alerts**: turning it on requests macOS notification permission if needed and
+posts one notification per new version found by the daily check (or immediately
+if an update is already known). If the app was installed with Homebrew Cask, the update
 section also offers **Upgrade via Homebrew**, which runs
 `brew upgrade --cask opencode-usage-tracker` and then offers **Restart OpenCode
 Usage** to switch to the upgraded bundle (with progress and failure details in
 the popover). The panel footer stays slim: last refresh time, **Open Console**,
 and **Quit**. While an update is pending, the menu bar item also shows a small
-dot and the daily check posts one notification if notification permission is
-already granted. The controls draw their own labels in the panel palette, so
-they stay readable even when the panel mode differs from the menu bar mode.
+dot, and the daily check posts one notification when **Update notifications** is
+on and permission is granted. The controls draw their own labels in the panel
+palette, so they stay readable even when the panel mode differs from the menu
+bar mode.
 
 ---
 
@@ -369,6 +374,7 @@ See [SECURITY.md](SECURITY.md) for the vulnerability reporting process.
 - **Menu bar shows the organization name instead of a number** — there was a usage fetch error; open the menu to read the message.
 - **Update available link** — the app checks GitHub Releases once a day after launch, and **Check for updates** in Settings forces a check with a visible result. The update link opens the release page; if GitHub's API is rate-limited or offline, the manual check reports that it couldn't check, while the daily check fails silently and keeps showing any update already known.
 - **No allowance alerts** — open Settings (gear icon) and set **Alerts: on**, then allow notifications when macOS asks. If the permission was denied earlier, enable notifications for **OpenCode Usage** in **System Settings → Notifications**. Alerts are only delivered while the app is running.
+- **No update notifications** — open Settings → Updates and set **Update notifications** to **Notify: on**, then allow notification permission if asked. This is separate from **Allowance alerts**. If denied earlier, enable notifications for **OpenCode Usage** in **System Settings → Notifications**.
 - **Login: on shows a System Settings notice** — macOS has disabled the login item; open **System Settings → General → Login Items** and allow **OpenCode Usage**. The Settings popover picks up the change the next time you open the panel.
 - **Text looks wrong in the panel** — check the palette without opening the menu:
 

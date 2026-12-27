@@ -697,6 +697,10 @@ private enum MenuOptions {
         MenuOption(id: "off", title: "Login: off"),
         MenuOption(id: "on", title: "Login: on"),
     ]
+    static let updateNotifications = [
+        MenuOption(id: "off", title: "Notify: off"),
+        MenuOption(id: "on", title: "Notify: on"),
+    ]
 
     static func label(for value: String, in options: [MenuOption]) -> String {
         options.first { $0.id == value }?.title ?? value
@@ -851,6 +855,22 @@ struct SettingsPopover: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 sectionTitle("Updates")
+                row("Update notifications") {
+                    PaletteMenu(
+                        title: "Update notifications",
+                        value: MenuOptions.label(
+                            for: store.updateNotificationsEnabled ? "on" : "off",
+                            in: MenuOptions.updateNotifications
+                        ),
+                        options: MenuOptions.updateNotifications,
+                        palette: palette
+                    ) { choice in
+                        Task { await store.setUpdateNotificationsEnabled(choice == "on") }
+                    }
+                }
+                if let notice = store.updateNotificationNotice {
+                    noticeText(notice, tint: palette.warning)
+                }
                 if let update = store.availableUpdate {
                     Button { store.openUpdate() } label: {
                         HStack(spacing: 4) {
