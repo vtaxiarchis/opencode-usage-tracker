@@ -57,7 +57,7 @@ The macOS app is optional.
 - **Monthly Go allowance hero** — the headline percentage with a progress bar
   and reset time.
 - **Go meters** — the smaller rolling 5-hour and weekly meters underneath.
-- **Budgets**, when the workspace has them.
+- **Budgets** — each with a progress bar, percent used, and reset countdown, when the workspace has them.
 - **Today / 7 days / 30 days** — spend, requests, and tokens.
 - **Daily spend chart** — 14 or 30 days stacked by model, with a legend and a
   hover tooltip that follows the cursor and shows that day's per-model and total cost.
@@ -66,7 +66,8 @@ The macOS app is optional.
   menu bar and panel render immediately while a refresh runs in the background.
 - **Allowance alerts** — optional macOS notifications when any Go window
   crosses configurable thresholds (default 80%, 90%, 100%), and when a Console
-  budget is reached. Clicking an alert opens the Console.
+  budget is reached, with a Settings **Send test** action and **Reset alerts**
+  history control. Clicking an alert opens the Console.
 - **Launch at login** — a `Login: on/off` toggle in the Settings popover, backed by `SMAppService`.
 - **Update check** — silently compares the app version with the latest GitHub
   release once a day, with a **Check for updates** action in Settings. Shows
@@ -179,7 +180,8 @@ notifications: Notify off/on**, **Check for updates** with
 release page). **Update notifications** is a separate opt-in from **Allowance
 alerts**: turning it on requests macOS notification permission if needed and
 posts one notification per new version found by the daily check (or immediately
-if an update is already known). If the app was installed with Homebrew Cask, the update
+if an update is already known). Notifications also have **Send test** and
+**Reset alerts** actions. If the app was installed with Homebrew Cask, the update
 section also offers **Upgrade via Homebrew**, which runs
 `brew upgrade --cask opencode-usage-tracker` and then offers **Restart OpenCode
 Usage** to switch to the upgraded bundle (with progress and failure details in
@@ -210,7 +212,7 @@ Click the menu bar item to see:
 The panel opens immediately from the cached snapshot; a background refresh
 replaces it when it finishes, and opening the panel again within 30 seconds
 reuses the fresh data without another request. The reload button always forces
-a fetch.
+a fetch, and the app refreshes automatically when the Mac wakes from sleep.
 
 The panel follows opencode.ai's palette in both modes. Light uses `#fbfbfb`
 background, `#ffffff` cards, `#161616` text, `#5c5c5c` secondary text, and
