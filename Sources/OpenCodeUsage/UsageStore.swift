@@ -33,6 +33,12 @@ enum MenuBarSetting {
     }
 }
 
+enum NotificationDiag: Equatable {
+    case none
+    case success(String)
+    case failure(String)
+}
+
 @MainActor
 final class UsageStore: ObservableObject {
     @Published private(set) var snapshot: Snapshot?
@@ -53,12 +59,14 @@ final class UsageStore: ObservableObject {
     @Published var hoveredChartDate: Date?
     @Published var hoveredChartLocation: CGPoint?
     @Published var showSettings = false
+    @Published private(set) var notificationDiagnostic: NotificationDiag = .none
     /// Preview stores render fixed data (used for documentation screenshots)
     /// and never hit the network or the local OpenCode service.
     let isPreview: Bool
 
     private var loop: Task<Void, Never>?
     private var updateLoop: Task<Void, Never>?
+    private var wakeObserver: NSObjectProtocol?
 
     init(preview: Snapshot? = nil) {
         snapshot = preview ?? SnapshotCache.load()
@@ -93,6 +101,15 @@ final class UsageStore: ObservableObject {
         guard loop == nil, !isPreview else { return }
         Task { [weak self] in
             await self?.refreshHomebrewInstall()
+        }
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                await self?.refresh()
+            }
         }
         updateLoop = Task { [weak self] in
             while !Task.isCancelled {
@@ -328,6 +345,32 @@ final class UsageStore: ObservableObject {
         } else if loginNotice?.hasPrefix("Allow OpenCode Usage in System Settings") == true {
             loginNotice = nil
         }
+    }
+
+    /// Sends a test notification, requesting permission if it is not yet granted.
+    func sendTestNotification() async {
+        guard !isPreview else { return }
+        let authorized = await AlertNotifier.isAuthorized()
+            ? true
+            : await AlertNotifier.requestAuthorization()
+        guard authorized else {
+            notificationDiagnostic = .failure("Notifications are disabled for OpenCode Usage in System Settings.")
+            return
+        }
+        let alert = UsageAlert(
+            key: "test-\(Int(Date().timeIntervalSince1970))",
+            title: "OpenCode Usage",
+            body: "Notifications are working."
+        )
+        await AlertNotifier.post(alert, url: nil)
+        notificationDiagnostic = .success("Test notification sent.")
+    }
+
+    /// Clears the delivered-alert history so thresholds re-arm immediately.
+    func resetAlertHistory() {
+        guard !isPreview else { return }
+        UserDefaults.standard.removeObject(forKey: AlertSetting.notifiedKey)
+        notificationDiagnostic = .success("Alert history cleared.")
     }
 
     /// Parses and stores the edited threshold list (falling back to 80/90/100

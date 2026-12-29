@@ -279,24 +279,52 @@ struct UsageMenuView: View {
 
     @ViewBuilder
     private func budgetSection(_ budgets: [Budget]) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("Budgets")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(palette.muted)
             ForEach(budgets) { budget in
-                HStack {
-                    Text(budget.id)
-                        .font(.caption)
-                        .foregroundStyle(palette.text)
-                        .lineLimit(1)
-                    Spacer()
-                    Text("\(Format.usd(budget.spent)) / \(Format.usd(budget.limit))")
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(palette.muted)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(budget.id)
+                            .font(.caption)
+                            .foregroundStyle(palette.text)
+                            .lineLimit(1)
+                        Spacer()
+                        Text("\(Format.usd(budget.spent)) / \(Format.usd(budget.limit))")
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(palette.muted)
+                    }
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("\(Int(budget.percent.rounded()))% used")
+                            .font(.caption2)
+                            .foregroundStyle(budgetTint(budget))
+                        Spacer()
+                        if let reset = budgetResetText(budget) {
+                            Text(reset)
+                                .font(.caption2)
+                                .foregroundStyle(palette.faint)
+                        }
+                    }
+                    bar(budget.percent, tint: budgetTint(budget), height: 4)
                 }
             }
         }
+    }
+
+    private func budgetTint(_ budget: Budget) -> Color {
+        if budget.percent >= 100 { return palette.danger }
+        if budget.percent >= 90 { return palette.warning }
+        return palette.go
+    }
+
+    private func budgetResetText(_ budget: Budget) -> String? {
+        guard let milliseconds = budget.resetsAt, milliseconds > 0 else { return nil }
+        let date = Date(timeIntervalSince1970: milliseconds / 1000)
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        return "resets " + formatter.localizedString(for: date, relativeTo: Date())
     }
 
     private func statsSection(_ snapshot: Snapshot) -> some View {
@@ -882,6 +910,37 @@ struct SettingsPopover: View {
                     .font(.caption2)
                     .foregroundStyle(palette.faint)
                     .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: 8) {
+                    Button {
+                        Task { await store.sendTestNotification() }
+                    } label: {
+                        pillLabel("Send test", icon: "bell")
+                    }
+                    .buttonStyle(.plain)
+                    .help("Send a test notification")
+
+                    Button {
+                        store.resetAlertHistory()
+                    } label: {
+                        pillLabel("Reset alerts", icon: "arrow.counterclockwise")
+                    }
+                    .buttonStyle(.plain)
+                    .help("Clear delivered-alert history so thresholds re-arm")
+                }
+
+                switch store.notificationDiagnostic {
+                case .success(let message):
+                    Text(message)
+                        .font(.caption2)
+                        .foregroundStyle(palette.success)
+                        .fixedSize(horizontal: false, vertical: true)
+                case .failure(let message):
+                    noticeText(message, tint: palette.warning)
+                case .none:
+                    EmptyView()
+                }
+
                 row("Launch at login") {
                     PaletteMenu(
                         title: "Launch at login",
